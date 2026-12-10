@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
 import android.service.notification.StatusBarNotification;
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
@@ -118,21 +117,6 @@ public class RideAlertMessagingService extends MessagingService {
 
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.notify(TAG, id, n);
-        wakeScreen(ctx);
-    }
-
-    /** Turn the screen on for a few seconds so the request is seen on a sleeping phone. */
-    @SuppressWarnings("deprecation")
-    private static void wakeScreen(Context ctx) {
-        try {
-            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-            if (pm == null || pm.isInteractive()) return;
-            PowerManager.WakeLock wl = pm.newWakeLock(
-                PowerManager.FULL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
-                "OfferGari:rideAlert"
-            );
-            wl.acquire(10000);
-        } catch (Exception ignored) {}
     }
 
     /** Remove every ride-request notification (driver opened the app or handled one). */

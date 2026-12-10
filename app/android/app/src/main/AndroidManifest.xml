@@ -75,10 +75,8 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Ride requests: full screen over the lock screen, wake the phone, battery exemption prompt -->
+    <!-- Ride requests: full screen over the lock screen (the activity turns the screen on itself) -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- In-app updater: install the newer OfferGari APK downloaded from our server -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

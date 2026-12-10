@@ -49,7 +49,8 @@ public class RideAlertPlugin extends Plugin {
     /** Ask Android to stop killing OfferGari in the background (so requests arrive when closed). */
     @PluginMethod
     public void openBatterySettings(PluginCall call) {
-        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+        // Settings list (no special permission needed): driver picks OfferGari -> "Don't optimise".
+        Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
         start(i, call);
     }
 

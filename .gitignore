@@ -23,3 +23,8 @@ app/android/local.properties
 # Firebase files dropped in the repo root
 /google-services.json
 *firebase-adminsdk*.json
+
+# Android release signing key (never commit; back it up)
+*.jks
+*.keystore
+app/android/keystore.properties
