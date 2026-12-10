@@ -19,3 +19,7 @@ app/android/local.properties
 .netlify/
 .env.*
 !.env.example
+
+# Firebase files dropped in the repo root
+/google-services.json
+*firebase-adminsdk*.json
