@@ -81,3 +81,8 @@ ion-button.cta:not([disabled]) { animation: og-pulse 2.2s ease-out infinite; bor
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* In-app update popup: keep the line breaks between the message and "What's new". */
+.og-update-alert .alert-message {
+  white-space: pre-line;
+}

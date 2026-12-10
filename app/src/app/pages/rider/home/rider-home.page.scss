@@ -33,7 +33,13 @@
 
 .section-title { font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
 .night { color: #a5b4fc; font-size: 12px; display: flex; gap: 4px; align-items: center; background: rgba(99, 102, 241, 0.15); padding: 4px 8px; border-radius: 999px; }
-.vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+/* One row, swipe left / right. Cards are ~30% wide so the next one peeks in and shows it scrolls. */
+.vehicles {
+  display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding: 0 16px;
+  margin: 0 -16px; padding: 4px 16px 10px; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+  .vcard { flex: 0 0 calc((100% - 20px) / 3.25); max-width: 150px; scroll-snap-align: start; }
+}
 .vcard {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 10px;
   border-radius: 18px; background: linear-gradient(160deg, #243044, #1a2232); border: 2px solid var(--og-border); color: #fff;
@@ -124,3 +130,7 @@
 .spacer { height: 12px; }
 
 .gps-note { margin: -4px 4px 10px; font-size: 12px; color: #86efac; font-weight: 600; }
+
+.app-dl {
+  margin: 16px 0 4px;
+}

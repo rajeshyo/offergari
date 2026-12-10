@@ -49,6 +49,8 @@ function createApp() {
   app.use('/api', require('./routes/public'));
   app.use('/api/rides', require('./routes/rides'));
   app.use('/api/places', require('./routes/places'));
+  app.use('/api/app', require('./routes/appDownload'));
+  app.get('/download', (_req, res) => res.redirect('/api/app/download'));
   app.use('/api/drivers', require('./routes/drivers'));
   app.use('/api/riders', require('./routes/riders'));
   app.use('/api/admin', require('./routes/admin'));

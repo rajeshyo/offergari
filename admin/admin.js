@@ -155,6 +155,7 @@
     landmarks: 'Zones & landmarks',
     routes: 'Toto sharing routes',
     rides: 'Rides',
+    apk: 'Android app (APK) releases',
   };
   const LOADERS = {
     dashboard: loadDashboard,
@@ -167,6 +168,7 @@
     landmarks: loadLandmarks,
     routes: loadRoutes,
     rides: loadRides,
+    apk: loadApk,
   };
 
   function go(v) {
@@ -842,6 +844,11 @@
           await api('DELETE', `/api/admin/routes/${id}`);
           toast('Route deleted');
           break;
+        case 'apk-del':
+          if (!confirm('Delete this APK release? Users will get the previous one.')) return;
+          await api('DELETE', `/api/admin/app-releases/${id}`);
+          toast('Release deleted');
+          break;
         case 'ride-cancel':
           if (!confirm('Force-cancel this ride? Both parties will be notified.')) return;
           await api('POST', `/api/admin/rides/${id}/cancel`, { reason: 'Cancelled by admin' });
@@ -854,6 +861,72 @@
     } catch (err) {
       toast(err.message, true);
     }
+  });
+
+  /* --------------------------- Android app APK ------------------------- */
+
+  const fmtSize = (b) => (b ? (b / 1048576).toFixed(1) + ' MB' : '—');
+
+  async function loadApk() {
+    const { items } = await api('GET', '/api/admin/app-releases');
+    table(
+      $('#apk-table'),
+      ['Uploaded', 'Version', 'Size', 'Downloads', "What's new", 'Actions'],
+      items.map((r, i) => `<tr>
+        <td class="small">${fmtDate(r.createdAt)}</td>
+        <td><b>v${esc(r.versionName)}</b> <span class="muted small">(code ${r.versionCode})</span>${i === 0 ? ' <span class="tag green">live</span>' : ''}</td>
+        <td class="small">${fmtSize(r.size)}</td>
+        <td><b>${r.downloads}</b></td>
+        <td class="small">${esc(r.notes) || '—'}</td>
+        <td><div class="actions">${i === 0 ? `<a class="btn sm" href="${API}/api/app/download" target="_blank" rel="noopener">Download</a>` : ''}
+          <button class="btn sm danger" data-act="apk-del" data-id="${r.id}">Delete</button></div></td></tr>`),
+      'No APK uploaded yet'
+    );
+    const next = (items[0]?.versionCode || 1) + 1;
+    if (!$('#apk-vcode').value) $('#apk-vcode').placeholder = String(next);
+  }
+
+  // OfferGari-v1.0.7.apk -> name 1.0.7, code 7
+  $('#apk-file').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    const m = f && f.name.match(/v?(\d+)\.(\d+)\.(\d+)/);
+    if (m) {
+      $('#apk-vname').value = `${m[1]}.${m[2]}.${m[3]}`;
+      $('#apk-vcode').value = m[3];
+    }
+  });
+
+  $('#apk-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const file = f.file.files[0];
+    if (!file) return;
+    if (!/\.apk$/i.test(file.name)) return toast('Choose an .apk file', true);
+    const qs = new URLSearchParams({ versionName: f.versionName.value.trim(), versionCode: f.versionCode.value, notes: f.notes.value.trim() });
+    const xhr = new XMLHttpRequest();
+    const btn = $('#apk-submit');
+    const prog = $('#apk-progress');
+    btn.disabled = true;
+    xhr.open('POST', `${API}/api/admin/app-releases?${qs}`);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Content-Type', 'application/vnd.android.package-archive');
+    xhr.upload.onprogress = (ev) => ev.lengthComputable && (prog.textContent = `Uploading ${Math.round((ev.loaded / ev.total) * 100)}%…`);
+    xhr.onload = () => {
+      btn.disabled = false;
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) {
+        prog.textContent = '';
+        f.reset();
+        toast(`v${data.release?.versionName || ''} is live. Users are being told to update.`);
+        loadApk();
+      } else {
+        prog.textContent = '';
+        toast(data.error || `Upload failed (HTTP ${xhr.status})`, true);
+      }
+    };
+    xhr.onerror = () => { btn.disabled = false; prog.textContent = ''; toast('Upload failed. Check your connection.', true); };
+    xhr.send(file);
   });
 
   showApp(!!token);

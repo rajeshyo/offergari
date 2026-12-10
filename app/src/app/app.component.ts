@@ -10,6 +10,7 @@ import { I18nService } from './core/i18n.service';
 import { PushService } from './core/push.service';
 import { SessionStore } from './core/session.store';
 import { SplashComponent } from './shared/splash.component';
+import { AppUpdateService } from './core/app-update.service';
 
 /** How long the animated OfferGari splash stays on screen at cold start. */
 const SPLASH_MS = 5000;
@@ -35,6 +36,7 @@ export class AppComponent implements OnInit {
   private config = inject(ConfigService);
   private session = inject(SessionStore);
   private router = inject(Router);
+  private update = inject(AppUpdateService);
 
   readonly splashMs = SPLASH_MS;
   booting = signal(true);
@@ -50,6 +52,7 @@ export class AppComponent implements OnInit {
     // Push channel + listeners first, so a tap on a notification that launched the app is handled.
     await Promise.all([this.i18n.load(), this.push.init().catch((e) => console.warn(e))]);
     await Promise.all([this.auth.restore(), this.config.load()]);
+    void this.update.init();
 
     setTimeout(async () => {
       this.booting.set(false);

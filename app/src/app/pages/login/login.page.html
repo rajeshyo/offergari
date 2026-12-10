@@ -12,11 +12,11 @@
     <div class="roles" role="tablist">
       <button type="button" class="role" [class.active]="role() === 'RIDER'" (click)="role.set('RIDER')">
         <ion-icon name="person-outline"></ion-icon>
-        <span>Passenger</span><small>যাত্রী</small>
+        <span>{{ 'login.passenger' | t }}</span>
       </button>
       <button type="button" class="role" [class.active]="role() === 'DRIVER'" (click)="role.set('DRIVER')">
         <ion-icon name="car-outline"></ion-icon>
-        <span>Driver</span><small>ড্রাইভার</small>
+        <span>{{ 'login.driverRole' | t }}</span>
       </button>
     </div>
 
@@ -130,7 +130,9 @@
       }
     </form>
 
+    <og-app-download class="app-dl"></og-app-download>
+
     <p class="legal-links">{{ 'legal.agree' | t }} <a routerLink="/legal/terms">{{ 'menu.terms' | t }}</a> &amp; <a routerLink="/legal/privacy">{{ 'menu.privacy' | t }}</a></p>
-    <p class="foot">OfferGari • Kolkata & Newtown</p>
+    <p class="foot">{{ 'login.foot' | t }}</p>
   </div>
 </ion-content>

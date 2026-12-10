@@ -71,7 +71,7 @@
               } @else {
                 {{ 'dash.hoursLeft' | t: { n: d.pass.hoursLeft } }}
               }
-              • {{ d.pass.expiry | date: 'd MMM, h:mm a' }}
+              • {{ d.pass.expiry | ogDate }}
             </small>
           } @else {
             <small>{{ 'dash.passExpiredHint' | t }}</small>
@@ -164,5 +164,6 @@
         <p>{{ 'dash.waitingRides' | t }}</p>
       </div>
     }
+    <og-app-download class="app-dl"></og-app-download>
   </div>
 </ion-content>

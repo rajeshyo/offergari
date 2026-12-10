@@ -8,4 +8,5 @@ module.exports = {
   VehicleChangeRequest: require('./VehicleChangeRequest'),
   Setting: require('./Setting'),
   PlaceRequest: require('./PlaceRequest'),
+  AppRelease: require('./AppRelease'),
 };

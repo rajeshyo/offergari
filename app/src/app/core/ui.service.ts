@@ -16,7 +16,7 @@ export class UiService {
   }
 
   error(e: unknown) {
-    const msg = (e as Error)?.message || this.i18n.t('common.error');
+    const msg = this.i18n.err((e as Error)?.message);
     return this.toast(msg, 'danger', 3500);
   }
 

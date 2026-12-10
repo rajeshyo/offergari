@@ -65,7 +65,7 @@
         </div>
         <div class="ro"><span>{{ 'login.vehicleNumber' | t }}</span><b class="plate">{{ u.vehicleNumber }}</b></div>
         @if (u.createdAt) {
-          <div class="ro"><span>{{ 'profile.joined' | t }}</span><b>{{ u.createdAt | date: 'd MMM y' }}</b></div>
+          <div class="ro"><span>{{ 'profile.joined' | t }}</span><b>{{ u.createdAt | ogDate: 'day' }}</b></div>
         }
         <small class="muted">{{ 'profile.locked' | t }}</small>
       </div>
@@ -85,7 +85,7 @@
           <div class="req PENDING">
             <b>⏳ {{ 'profile.req.PENDING' | t }}</b>
             <span>{{ vehicleMeta(pc.vehicleType).emoji }} {{ i18n.vehicle(pc.vehicleType) }} • <span class="plate">{{ pc.vehicleNumber }}</span></span>
-            <small class="muted">{{ pc.createdAt | date: 'd MMM, h:mm a' }}</small>
+            <small class="muted">{{ pc.createdAt | ogDate }}</small>
           </div>
           <ion-button expand="block" fill="clear" color="danger" (click)="withdraw()">{{ 'profile.withdraw' | t }}</ion-button>
         } @else {

@@ -11,6 +11,8 @@ const { parseCsv } = require('../utils/csv');
 const { getIO } = require('../sockets/io');
 const config = require('../config');
 const rides = require('../services/rideService');
+const releases = require('../services/appRelease');
+const { AppRelease } = require('../models');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('ADMIN'));
@@ -439,6 +441,34 @@ router.post('/users/:id/reset-password', async (req, res) => {
 });
 
 /* ------------------------------- Rides ------------------------------- */
+
+/* ---------------------------- Android app ----------------------------- */
+
+router.get('/app-releases', async (_req, res) => {
+  const items = await AppRelease.find().sort({ versionCode: -1 }).lean();
+  res.json({ items: items.map(releases.publicView) });
+});
+
+/** POST /api/admin/app-releases?versionName=1.0.5&versionCode=5&notes=...  body = the raw .apk file */
+router.post(
+  '/app-releases',
+  express.raw({ type: () => true, limit: '100mb' }),
+  async (req, res) => {
+    const rel = await releases.upload({
+      buffer: req.body,
+      versionName: req.query.versionName,
+      versionCode: req.query.versionCode,
+      notes: req.query.notes,
+      adminId: req.user._id,
+    });
+    res.status(201).json({ release: releases.publicView(rel) });
+  }
+);
+
+router.delete('/app-releases/:id', async (req, res) => {
+  await releases.remove(req.params.id);
+  res.json({ ok: true });
+});
 
 /* --------------------------- Place requests --------------------------- */
 

@@ -37,6 +37,7 @@
           <a data-view="routes">🧭 Toto Routes</a>
           <a data-view="rides">🚕 Rides</a>
           <a data-view="settings">⚙️ Payment Settings</a>
+          <a data-view="apk">🤖 Android App</a>
         </nav>
         <button class="btn ghost" id="change-pw">🔑 Change my password</button>
         <button class="btn ghost" id="logout">Logout</button>
@@ -176,6 +177,23 @@
               <span class="muted small" id="settings-saved"></span>
             </div>
           </form>
+        </section>
+
+        <!-- Android app releases -->
+        <section data-section="apk" class="hidden">
+          <form id="apk-form" class="settings-card">
+            <p class="muted small">Upload a new OfferGari APK. Every user with the app open gets a popup <b>"Please update your app for better performance"</b> with a one-tap download &amp; install. The website's <b>Download Android app</b> button always serves the newest APK. Build it with <code>npm run android:prod</code>, which makes <code>OfferGari-v1.0.N.apk</code>.</p>
+            <label>APK file<input type="file" name="file" id="apk-file" accept=".apk,application/vnd.android.package-archive" required /></label>
+            <label>Version name<input name="versionName" id="apk-vname" required placeholder="1.0.2" /></label>
+            <label>Version code (must be higher than the last upload)<input name="versionCode" id="apk-vcode" type="number" min="1" step="1" required placeholder="2" /></label>
+            <label>What's new (optional)<input name="notes" maxlength="300" placeholder="Faster booking, bug fixes" /></label>
+            <div class="settings-actions">
+              <button class="btn primary" type="submit" id="apk-submit">Upload &amp; notify users</button>
+              <span class="muted small" id="apk-progress"></span>
+            </div>
+          </form>
+          <h2>Releases <span class="muted small">(newest 3 are kept)</span></h2>
+          <div class="table-wrap"><table id="apk-table"></table></div>
         </section>
       </main>
     </div>

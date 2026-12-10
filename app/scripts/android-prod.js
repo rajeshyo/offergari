@@ -1,7 +1,12 @@
 /**
  * Builds the APK that talks to the live API (https://offergari.onrender.com, see environment.prod.ts).
  * Works on any network (mobile data / any Wi-Fi). HTTPS only — no cleartext.
- * Output: android/app/build/outputs/apk/debug/app-debug.apk, copied to ../OfferGari.apk
+ * Every run bumps versionCode in android/app/build.gradle (versionName 1.0.<code>) so the in-app
+ * updater sees a newer build. Output: ../OfferGari-v1.0.<code>.apk (upload this in Admin -> Android App)
+ * and a copy at ../OfferGari.apk.
+ *
+ * Keep building on this PC: updates only install over an APK signed with the same debug key
+ * (~/.android/debug.keystore).
  */
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -12,6 +17,15 @@ const env = { ...process.env };
 delete env.OG_LAN; // make sure the https-only Capacitor config is used
 const run = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: 'inherit', env });
 
+// --- bump the version ---
+const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
+let gradle = fs.readFileSync(gradleFile, 'utf8');
+const code = Number(gradle.match(/versionCode\s+(\d+)/)[1]) + 1;
+const name = `1.0.${code}`;
+gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${code}`).replace(/versionName\s+"[^"]*"/, `versionName "${name}"`);
+fs.writeFileSync(gradleFile, gradle);
+console.log(`Building OfferGari v${name} (versionCode ${code})`);
+
 run('node scripts/firebase-flag.js');
 run('npx ng build --configuration production');
 run('npx cap sync android');
@@ -19,6 +33,7 @@ const androidDir = path.join(root, 'android');
 const gradlew = path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
 run(`"${gradlew}" assembleDebug`, androidDir);
 const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
-const out = path.join(root, '..', 'OfferGari.apk');
+const out = path.join(root, '..', `OfferGari-v${name}.apk`);
 fs.copyFileSync(apk, out);
-console.log(`\nAPK ready: ${out}`);
+fs.copyFileSync(apk, path.join(root, '..', 'OfferGari.apk'));
+console.log(`\nAPK ready: ${out}\nUpload it in Admin -> Android App (version ${name}, code ${code}).`);

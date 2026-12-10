@@ -1,5 +1,35 @@
 /** Strings for parcels, scheduled rides, place requests, single-device login, legal pages and UPI results. */
 export const EXTRA: Record<string, { en: string; bn: string }> = {
+  // ---- one language everywhere (splash, login, logo) ----
+  'login.passenger': { en: 'Passenger', bn: 'যাত্রী' },
+  'login.driverRole': { en: 'Driver', bn: 'ড্রাইভার' },
+  'login.foot': { en: 'OfferGari • Kolkata & Newtown', bn: 'OfferGari • কলকাতা ও নিউটাউন' },
+  'logo.tagline': { en: 'YOUR ROUTE • YOUR FARE', bn: 'আপনার রুট • আপনার ভাড়া' },
+  'splash.f1': { en: 'Name your fare, drivers bid', bn: 'নিজের ভাড়া বলুন, ড্রাইভার অফার দেবে' },
+  'splash.f2': { en: 'Toto • Auto • Bike • E-Bike • Cab', bn: 'টোটো • অটো • বাইক • ই-বাইক • ক্যাব' },
+  'splash.f3': { en: 'Made for Kolkata & Newtown', bn: 'কলকাতা ও নিউটাউনের নিজের অ্যাপ' },
+  'splash.foot': { en: 'OfferGari • Made with ❤ in Kolkata', bn: 'OfferGari • কলকাতায় ❤ দিয়ে তৈরি' },
+  'active.sos': { en: 'SOS', bn: 'জরুরি' },
+
+  // ---- app update / download ----
+  'update.title': { en: 'New update available', bn: 'নতুন আপডেট এসেছে' },
+  'update.version': { en: 'Version {v}', bn: 'ভার্সন {v}' },
+  'update.body': {
+    en: 'Please update your app for better performance. Tap Update now: it downloads and installs automatically.',
+    bn: 'আরও ভালো পারফরম্যান্সের জন্য অনুগ্রহ করে অ্যাপ আপডেট করুন। এখনই আপডেট করুন চাপুন: নিজে থেকেই ডাউনলোড ও ইনস্টল হবে।',
+  },
+  'update.whatsNew': { en: "What's new", bn: 'নতুন কী' },
+  'update.now': { en: 'Update now', bn: 'এখনই আপডেট করুন' },
+  'update.later': { en: 'Later', bn: 'পরে' },
+  'update.downloading': { en: 'Downloading update… {p}%', bn: 'আপডেট ডাউনলোড হচ্ছে… {p}%' },
+  'update.allowInstall': {
+    en: 'Allow "Install unknown apps" for OfferGari, then tap Update now again.',
+    bn: 'OfferGari-র জন্য "অজানা অ্যাপ ইনস্টল" চালু করুন, তারপর আবার এখনই আপডেট করুন চাপুন।',
+  },
+  'update.failed': { en: 'Could not download here. Opening the download link…', bn: 'এখানে ডাউনলোড হল না। ডাউনলোড লিংক খোলা হচ্ছে…' },
+  'download.android': { en: 'Download Android app', bn: 'অ্যান্ড্রয়েড অ্যাপ ডাউনলোড করুন' },
+  'download.sub': { en: 'Version {v} • {size} • free', bn: 'ভার্সন {v} • {size} • ফ্রি' },
+
   // ---- UPI app results ----
   'upi.otherApp': { en: 'Other UPI app', bn: 'অন্য UPI অ্যাপ' },
   'upi.res.success': { en: '✅ Payment successful', bn: '✅ পেমেন্ট সফল' },

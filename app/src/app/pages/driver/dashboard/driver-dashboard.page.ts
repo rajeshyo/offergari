@@ -1,4 +1,5 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { AppDownloadComponent } from '../../../shared/app-download.component';
+import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -39,7 +40,7 @@ import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
 import { DriverPresenceService } from '../../../core/driver-presence.service';
-import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { I18nService, TranslatePipe, OgDatePipe } from '../../../core/i18n.service';
 import { Ride, TotoRoute, User, VehicleChangeRequest, VerificationInfo } from '../../../core/models';
 import { RideAlertService } from '../../../core/ride-alert.service';
 import { SessionStore } from '../../../core/session.store';
@@ -80,7 +81,6 @@ interface Dashboard {
     VehicleIconComponent,
     FormsModule,
     DecimalPipe,
-    DatePipe,
     IonHeader,
     IonToolbar,
     IonContent,
@@ -92,7 +92,8 @@ interface Dashboard {
     IonSpinner,
     IonRefresher,
     IonRefresherContent,
-    TranslatePipe,
+    TranslatePipe, OgDatePipe,
+    AppDownloadComponent,
     LogoComponent,
     LangToggleComponent,
     DocUploaderComponent,

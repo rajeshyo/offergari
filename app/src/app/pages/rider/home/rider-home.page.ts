@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { AppDownloadComponent } from '../../../shared/app-download.component';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -43,7 +43,7 @@ import {
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
-import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { I18nService, TranslatePipe, OgDatePipe, ZonePipe } from '../../../core/i18n.service';
 import { LocationService } from '../../../core/location.service';
 import { FareEstimate, Landmark, ParcelItem, PaymentMode, Ride, ServiceType, VehicleType } from '../../../core/models';
 import { payWithUpi } from '../../../core/upi-pay';
@@ -81,7 +81,6 @@ const localInput = (d: Date) => {
   standalone: true,
   imports: [
     FormsModule,
-    DatePipe,
     VehicleIconComponent,
     IonHeader,
     IonToolbar,
@@ -91,9 +90,10 @@ const localInput = (d: Date) => {
     IonIcon,
     IonInput,
     IonSpinner,
-    TranslatePipe,
+    TranslatePipe, OgDatePipe, ZonePipe,
     LogoComponent,
     LangToggleComponent,
+    AppDownloadComponent,
   ],
   templateUrl: './rider-home.page.html',
   styleUrls: ['./rider-home.page.scss'],

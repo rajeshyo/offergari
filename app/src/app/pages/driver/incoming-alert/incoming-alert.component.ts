@@ -5,7 +5,7 @@ import { closeOutline, moonOutline, star } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
 import { AlertSoundService } from '../../../core/alert-sound.service';
 import { ConfigService } from '../../../core/config.service';
-import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { I18nService, TranslatePipe, ZonePipe } from '../../../core/i18n.service';
 import { Ride, RideAlert } from '../../../core/models';
 import { SessionStore } from '../../../core/session.store';
 import { SocketService } from '../../../core/socket.service';
@@ -22,7 +22,7 @@ export type AlertResult = { outcome: 'accepted'; ride: Ride } | { outcome: 'clos
 @Component({
   selector: 'og-incoming-alert',
   standalone: true,
-  imports: [IonContent, IonIcon, IonSpinner, TranslatePipe, CountdownBarComponent],
+  imports: [IonContent, IonIcon, IonSpinner, TranslatePipe, ZonePipe, CountdownBarComponent],
   templateUrl: './incoming-alert.component.html',
   styleUrls: ['./incoming-alert.component.scss'],
 })

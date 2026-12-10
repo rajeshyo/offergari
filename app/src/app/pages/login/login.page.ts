@@ -14,13 +14,14 @@ import { openExternal, whatsappLink } from '../../core/util';
 import { VEHICLES } from '../../core/vehicles';
 import { LangToggleComponent } from '../../shared/lang-toggle.component';
 import { LogoComponent } from '../../shared/logo.component';
+import { AppDownloadComponent } from '../../shared/app-download.component';
 
 type Role = 'RIDER' | 'DRIVER';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [RouterLink, FormsModule, IonContent, IonButton, IonIcon, IonInput, IonSpinner, TranslatePipe, LogoComponent, LangToggleComponent],
+  imports: [RouterLink, FormsModule, IonContent, IonButton, IonIcon, IonInput, IonSpinner, TranslatePipe, LogoComponent, LangToggleComponent, AppDownloadComponent],
   templateUrl: './login.page.html',
   styleUrls: ['./login.page.scss'],
 })

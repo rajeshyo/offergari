@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { TranslatePipe } from '../core/i18n.service';
 import { LogoComponent } from './logo.component';
 
 /**
@@ -8,7 +9,7 @@ import { LogoComponent } from './logo.component';
 @Component({
   selector: 'og-splash',
   standalone: true,
-  imports: [LogoComponent],
+  imports: [LogoComponent, TranslatePipe],
   template: `
     <div class="splash" [style.--dur.ms]="durationMs()">
       <div class="glow"></div>
@@ -90,18 +91,17 @@ import { LogoComponent } from './logo.component';
 
       <div class="brand">
         <div class="logo-pop"><og-logo [size]="84" [stacked]="true" [tagline]="true" [animate]="true"></og-logo></div>
-        <div class="bn">আপনার রুট, আপনার ভাড়া</div>
       </div>
 
       <ul class="features">
-        <li class="f1"><span class="ic">🤝</span><div><b>Name your fare, drivers bid</b><small>নিজের ভাড়া বলুন, ড্রাইভার অফার দেবে</small></div></li>
-        <li class="f2"><span class="ic">🛺</span><div><b>Toto • Auto • Bike • E-Bike • Cab</b><small>টোটো • অটো • বাইক • ই-বাইক • ক্যাব</small></div></li>
-        <li class="f3"><span class="ic">📍</span><div><b>Made for Kolkata &amp; Newtown</b><small>কলকাতা ও নিউটাউনের নিজের অ্যাপ</small></div></li>
+        <li class="f1"><span class="ic">🤝</span><div><b>{{ 'splash.f1' | t }}</b></div></li>
+        <li class="f2"><span class="ic">🛺</span><div><b>{{ 'splash.f2' | t }}</b></div></li>
+        <li class="f3"><span class="ic">📍</span><div><b>{{ 'splash.f3' | t }}</b></div></li>
       </ul>
 
       <div class="foot">
         <div class="bar"><i></i></div>
-        <div class="site">OfferGari • Made with <span class="heart">❤</span> in Kolkata</div>
+        <div class="site">{{ 'splash.foot' | t }}</div>
       </div>
     </div>
   `,

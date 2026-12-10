@@ -58,3 +58,7 @@ ion-select { --placeholder-color: var(--og-muted); background: var(--og-bg); bor
   &.REJECTED .v-head small { color: #fca5a5; }
   .v-foot { color: #9ca3af; font-size: 12px; }
 }
+
+.app-dl {
+  margin: 16px 0 4px;
+}

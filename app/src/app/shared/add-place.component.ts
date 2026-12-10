@@ -16,7 +16,7 @@ import {
 import { addIcons } from 'ionicons';
 import { checkmarkCircle, linkOutline, locateOutline, locationOutline, timeOutline } from 'ionicons/icons';
 import { ApiService } from '../core/api.service';
-import { I18nService, TranslatePipe } from '../core/i18n.service';
+import { I18nService, TranslatePipe, ZonePipe } from '../core/i18n.service';
 import { LocationService } from '../core/location.service';
 import { Landmark } from '../core/models';
 import { UiService } from '../core/ui.service';
@@ -47,7 +47,7 @@ export function parseLatLng(text: string): { lat: number; lng: number } | null {
 @Component({
   selector: 'og-add-place',
   standalone: true,
-  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonInput, IonTextarea, IonIcon, IonSpinner, TranslatePipe],
+  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonInput, IonTextarea, IonIcon, IonSpinner, TranslatePipe, ZonePipe],
   template: `
     <ion-header>
       <ion-toolbar>
@@ -112,7 +112,7 @@ export function parseLatLng(text: string): { lat: number; lng: number } | null {
           <div class="req">
             <div>
               <b>{{ r.name }}</b>
-              <small>{{ r.zone }} • 👍 {{ r.votes }}</small>
+              <small>{{ r.zone | zone }} • 👍 {{ r.votes }}</small>
               @if (r.reviewNote) { <small class="note">{{ r.reviewNote }}</small> }
             </div>
             <span class="st" [class]="r.status.toLowerCase()">{{ ('place.st.' + r.status) | t }}</span>

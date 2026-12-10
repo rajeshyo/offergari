@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -6,7 +6,7 @@ import { IonButton, IonContent, IonHeader, IonIcon, IonInput, IonSpinner, IonToo
 import { addIcons } from 'ionicons';
 import { arrowBackOutline, cameraOutline, imagesOutline, lockClosedOutline, star } from 'ionicons/icons';
 import { ApiService } from '../../../core/api.service';
-import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { I18nService, TranslatePipe, OgDatePipe } from '../../../core/i18n.service';
 import { User, VehicleChangeRequest, VehicleType, VerificationInfo } from '../../../core/models';
 import { SessionStore } from '../../../core/session.store';
 import { UiService } from '../../../core/ui.service';
@@ -29,7 +29,7 @@ interface ProfileData {
 @Component({
   selector: 'app-driver-profile',
   standalone: true,
-  imports: [FormsModule, DatePipe, DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonInput, IonSpinner, TranslatePipe, DocUploaderComponent],
+  imports: [FormsModule, DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonInput, IonSpinner, TranslatePipe, OgDatePipe, DocUploaderComponent],
   templateUrl: './driver-profile.page.html',
   styleUrls: ['./driver-profile.page.scss'],
 })

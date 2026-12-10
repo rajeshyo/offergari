@@ -42,7 +42,7 @@
         <div>
           <small>{{ 'home.pickup' | t }}</small>
           <b>{{ i18n.lm(alert.pickup) }}</b>
-          <span class="zone">{{ alert.pickup.zone }}</span>
+          <span class="zone">{{ alert.pickup.zone | zone }}</span>
         </div>
       </div>
       @if (alert.landmarkNote) {
@@ -53,7 +53,7 @@
         <div>
           <small>{{ 'home.drop' | t }}</small>
           <b>{{ i18n.lm(alert.drop) }}</b>
-          <span class="zone">{{ alert.drop.zone }}</span>
+          <span class="zone">{{ alert.drop.zone | zone }}</span>
         </div>
       </div>
       <div class="trip">🛣️ {{ alert.distanceKm }} km {{ 'alert.trip' | t }} • 👤 {{ alert.riderName }} <ion-icon name="star"></ion-icon> {{ alert.riderRating }}</div>

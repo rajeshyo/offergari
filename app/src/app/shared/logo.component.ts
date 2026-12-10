@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { TranslatePipe } from '../core/i18n.service';
 
 /**
  * OfferGari brand: navy location pin with a yellow swoosh ring and a steering wheel
@@ -12,6 +13,7 @@ import { Component, input } from '@angular/core';
 @Component({
   selector: 'og-logo',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="logo" [class.stacked]="stacked()" [class.dark]="onDark()" [class.anim]="animate()" [style.--size.px]="size()">
       <svg class="mark" viewBox="0 0 100 125" aria-hidden="true">
@@ -49,7 +51,7 @@ import { Component, input } from '@angular/core';
         <div class="words">
           <div class="name"><span class="offer">Offer</span><span class="gari">Gari</span></div>
           @if (tagline()) {
-            <div class="tag">YOUR ROUTE • YOUR FARE</div>
+            <div class="tag">{{ 'logo.tagline' | t }}</div>
           }
         </div>
       }

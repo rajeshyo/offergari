@@ -71,7 +71,7 @@
         <div class="quick">
           <button (click)="call()"><ion-icon name="call-outline"></ion-icon>{{ 'active.call' | t }}</button>
           <button (click)="whatsapp()" class="wa"><ion-icon name="logo-whatsapp"></ion-icon>WhatsApp</button>
-          <button (click)="sos()" class="sos"><ion-icon name="shield-outline"></ion-icon>SOS</button>
+          <button (click)="sos()" class="sos"><ion-icon name="shield-outline"></ion-icon>{{ 'active.sos' | t }}</button>
         </div>
 
         @if (canCancel()) {

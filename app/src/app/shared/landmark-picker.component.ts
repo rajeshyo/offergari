@@ -19,7 +19,7 @@ import {
 import { addIcons } from 'ionicons';
 import { locateOutline, locationOutline, starOutline } from 'ionicons/icons';
 import { ApiService } from '../core/api.service';
-import { I18nService, TranslatePipe } from '../core/i18n.service';
+import { I18nService, TranslatePipe, ZonePipe } from '../core/i18n.service';
 import { LocationService } from '../core/location.service';
 import { Landmark } from '../core/models';
 
@@ -47,7 +47,7 @@ interface Group {
     IonLabel,
     IonIcon,
     IonSpinner,
-    TranslatePipe,
+    TranslatePipe, ZonePipe,
   ],
   template: `
     <ion-header>
@@ -82,17 +82,12 @@ interface Group {
       }
       @for (g of groups(); track g.zone) {
         <ion-list>
-          <ion-list-header>{{ g.zone }}</ion-list-header>
+          <ion-list-header>{{ g.zone | zone }}</ion-list-header>
           @for (l of g.items; track l._id) {
             <ion-item button detail="false" (click)="pick(l)">
               <ion-icon slot="start" [name]="l.isPopular ? 'star-outline' : 'location-outline'"></ion-icon>
               <ion-label>
                 <h3>{{ i18n.lm(l) }}</h3>
-                @if (i18n.lang() === 'bn' && l.bnName) {
-                  <p>{{ l.name }}</p>
-                } @else if (l.bnName) {
-                  <p>{{ l.bnName }}</p>
-                }
               </ion-label>
               @if (l.distanceKm !== undefined) {
                 <span slot="end" class="dist">{{ l.distanceKm }} km</span>
