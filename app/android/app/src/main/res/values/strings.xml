@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OfferGari</string>
+    <string name="title_activity_main">OfferGari</string>
+    <string name="package_name">in.offergadi.app</string>
+    <string name="custom_url_scheme">in.offergadi.app</string>
+</resources>

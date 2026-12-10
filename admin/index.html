@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OfferGari Admin</title>
+    <meta name="theme-color" content="#111827" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="admin.css" />
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <!-- Login -->
+    <section id="login-view" class="login hidden">
+      <form id="login-form" class="login-card">
+        <div class="brand big"><img src="favicon.svg" alt="" /><span>Offer<b>Gari</b></span></div>
+        <p class="muted">Admin Panel</p>
+        <label>Mobile number<input name="phone" inputmode="numeric" maxlength="10" required autocomplete="username" /></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password" /></label>
+        <button class="btn primary" type="submit">Login</button>
+        <p id="login-error" class="error"></p>
+      </form>
+    </section>
+
+    <!-- App -->
+    <div id="app-view" class="layout hidden">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand"><img src="favicon.svg" alt="" /><span>Offer<b>Gari</b></span></div>
+        <nav id="nav">
+          <a data-view="dashboard" class="active">📊 Dashboard</a>
+          <a data-view="drivers">🛺 Drivers <span class="pill" id="badge-drivers"></span></a>
+          <a data-view="vehicles">🔄 Vehicle Changes <span class="pill" id="badge-vehicles"></span></a>
+          <a data-view="places">📍 Place Requests <span class="pill" id="badge-places"></span></a>
+          <a data-view="passes">🎟️ Pass Requests <span class="pill" id="badge-passes"></span></a>
+          <a data-view="users">👥 Users &amp; Penalties</a>
+          <a data-view="landmarks">📍 Zones &amp; Landmarks</a>
+          <a data-view="routes">🧭 Toto Routes</a>
+          <a data-view="rides">🚕 Rides</a>
+          <a data-view="settings">⚙️ Payment Settings</a>
+        </nav>
+        <button class="btn ghost" id="logout">Logout</button>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <button class="btn ghost menu-btn" id="menu-btn" aria-label="Menu">☰</button>
+          <h1 id="view-title">Dashboard</h1>
+          <span class="muted small" id="last-refresh"></span>
+        </header>
+
+        <!-- Dashboard -->
+        <section data-section="dashboard">
+          <div class="stats" id="stats"></div>
+          <h2>Live rides</h2>
+          <div class="table-wrap"><table id="live-rides"></table></div>
+        </section>
+
+        <!-- Drivers -->
+        <section data-section="drivers" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="driver-tabs">
+              <button data-status="pending" class="on">Docs submitted</button>
+              <button data-status="incomplete">Docs missing / rejected</button>
+              <button data-status="verified">Verified</button>
+              <button data-status="online">Online</button>
+              <button data-status="expired">Pass expired</button>
+              <button data-status="">All</button>
+            </div>
+            <input type="search" id="driver-q" placeholder="Search name / phone / plate" />
+          </div>
+          <div class="table-wrap"><table id="drivers-table"></table></div>
+        </section>
+
+        <!-- Vehicle change requests -->
+        <section data-section="vehicles" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="vc-tabs">
+              <button data-status="PENDING" class="on">Pending</button>
+              <button data-status="APPROVED">Approved</button>
+              <button data-status="REJECTED">Rejected</button>
+            </div>
+            <span class="muted small">Drivers cannot edit vehicle type / number themselves. Check the new RC before approving.</span>
+          </div>
+          <div class="table-wrap"><table id="vc-table"></table></div>
+        </section>
+
+        <!-- Place requests from riders / drivers -->
+        <section data-section="places" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="pr-tabs">
+              <button data-status="PENDING" class="on">Pending</button>
+              <button data-status="APPROVED">Added</button>
+              <button data-status="REJECTED">Rejected</button>
+            </div>
+            <span class="muted small">Places riders &amp; drivers could not find. Most-requested first. Approving adds a landmark everyone can pick.</span>
+          </div>
+          <div class="table-wrap"><table id="pr-table"></table></div>
+        </section>
+
+        <!-- Pass requests -->
+        <section data-section="passes" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="pass-tabs">
+              <button data-status="PENDING" class="on">Pending</button>
+              <button data-status="APPROVED">Approved</button>
+              <button data-status="REJECTED">Rejected</button>
+            </div>
+            <span class="muted small">Check each UTR in your company UPI app before approving.</span>
+          </div>
+          <div class="table-wrap"><table id="passes-table"></table></div>
+        </section>
+
+        <!-- Users -->
+        <section data-section="users" class="hidden">
+          <div class="toolbar">
+            <select id="user-role">
+              <option value="">All roles</option>
+              <option value="RIDER">Riders</option>
+              <option value="DRIVER">Drivers</option>
+              <option value="ADMIN">Admins</option>
+            </select>
+            <select id="user-flag">
+              <option value="">Any status</option>
+              <option value="penalty">Pending penalty</option>
+              <option value="blocked">Blocked</option>
+            </select>
+            <input type="search" id="user-q" placeholder="Search name / phone" />
+          </div>
+          <div class="table-wrap"><table id="users-table"></table></div>
+        </section>
+
+        <!-- Landmarks -->
+        <section data-section="landmarks" class="hidden">
+          <div class="toolbar">
+            <select id="lm-zone"><option value="">All zones</option></select>
+            <input type="search" id="lm-q" placeholder="Search landmark" />
+            <button class="btn primary" id="lm-add">+ Add landmark</button>
+            <button class="btn" id="lm-import">⬆ CSV import</button>
+            <button class="btn" id="lm-export">⬇ CSV export</button>
+          </div>
+          <p class="muted small">Tip: in Google Maps long-press a spot to copy its lat,lng and paste it into the Lat field.</p>
+          <div class="table-wrap"><table id="lm-table"></table></div>
+        </section>
+
+        <!-- Routes -->
+        <section data-section="routes" class="hidden">
+          <div class="toolbar"><button class="btn primary" id="route-add">+ New route</button></div>
+          <div class="table-wrap"><table id="routes-table"></table></div>
+        </section>
+
+        <!-- Rides -->
+        <section data-section="rides" class="hidden">
+          <div class="toolbar">
+            <select id="ride-status">
+              <option value="active">Active / searching</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+              <option value="SCHEDULED">Scheduled (upcoming)</option>
+              <option value="parcel">Parcels</option>
+              <option value="">All</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table id="rides-table"></table></div>
+        </section>
+        <!-- Payment settings -->
+        <section data-section="settings" class="hidden">
+          <form id="settings-form" class="settings-card">
+            <p class="muted small">Drivers pay their subscription pass to this UPI ID, and it is printed on the recharge QR code. Use your real business or personal UPI ID. Payments to a wrong or placeholder ID will fail.</p>
+            <div id="settings-warn" class="warn-box hidden">⚠️ The company UPI ID is still a placeholder. Driver recharges will fail until you set a real UPI ID.</div>
+            <label>Company UPI ID<input name="companyUpiId" required placeholder="yourname@okhdfcbank" autocomplete="off" /></label>
+            <label>Name shown in UPI apps<input name="companyUpiName" required placeholder="OfferGari" /></label>
+            <label>Support WhatsApp number<input name="supportWhatsApp" required inputmode="numeric" placeholder="98XXXXXXXX" /></label>
+            <div class="settings-actions">
+              <button class="btn primary" type="submit">Save settings</button>
+              <span class="muted small" id="settings-saved"></span>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- Modal -->
+    <dialog id="modal">
+      <form method="dialog" id="modal-form">
+        <h3 id="modal-title"></h3>
+        <div id="modal-body"></div>
+        <div class="modal-actions">
+          <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+          <button class="btn primary" value="ok" id="modal-ok">Save</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast"></div>
+
+    <script src="admin.js"></script>
+  </body>
+</html>

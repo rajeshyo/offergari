@@ -1,0 +1,839 @@
+/* OfferGari Admin Panel — vanilla JS, no build step. Talks to /api/admin/* with an ADMIN JWT. */
+(() => {
+  'use strict';
+
+  const API = (window.OG_API || '').replace(/\/$/, '');
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+  const esc = (v) =>
+    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+
+  let token = localStorage.getItem('og_admin_token') || '';
+  let view = 'dashboard';
+  let refreshTimer = null;
+  const state = { driverStatus: 'pending', passStatus: 'PENDING', vcStatus: 'PENDING', prStatus: 'PENDING', landmarks: [], zones: [] };
+  const DOC_NAMES = { DL: 'Driving Licence', RC: 'Vehicle RC', ID: 'Aadhaar / Voter ID', VEHICLE: 'Vehicle photo' };
+  const VSTATUS = {
+    APPROVED: '<span class="tag green">verified</span>',
+    PENDING: '<span class="tag yellow">docs submitted</span>',
+    REJECTED: '<span class="tag red">rejected</span>',
+    NOT_SUBMITTED: '<span class="tag">docs missing</span>',
+  };
+
+  /** Fetch an admin-only image with the JWT and return an object URL. */
+  async function authImage(path) {
+    const res = await fetch(API + path, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error('Could not load image');
+    return URL.createObjectURL(await res.blob());
+  }
+
+  /* ------------------------------ helpers ------------------------------ */
+
+  async function api(method, path, body) {
+    const res = await fetch(API + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) {
+      if (path !== '/api/auth/login') logout();
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function toast(msg, err = false) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => (t.className = 'toast'), 2800);
+  }
+
+  const debounce = (fn, ms = 300) => {
+    let h;
+    return (...a) => {
+      clearTimeout(h);
+      h = setTimeout(() => fn(...a), ms);
+    };
+  };
+
+  function table(el, headers, rows, emptyText = 'Nothing here yet') {
+    el.innerHTML =
+      `<thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` +
+      `<tbody>${rows.length ? rows.join('') : `<tr><td class="empty" colspan="${headers.length}">${emptyText}</td></tr>`}</tbody>`;
+  }
+
+  /** Simple form modal. fields: [{name,label,type,value,options,required,step}] -> resolves with values or null */
+  function modal(title, bodyHtml, okText = 'Save') {
+    const dlg = $('#modal');
+    $('#modal-title').textContent = title;
+    $('#modal-body').innerHTML = bodyHtml;
+    $('#modal-ok').textContent = okText;
+    dlg.showModal();
+    return new Promise((resolve) => {
+      dlg.addEventListener(
+        'close',
+        () => resolve(dlg.returnValue === 'ok' ? $('#modal-form') : dlg.returnValue === 'rejected' ? 'rejected' : null),
+        { once: true }
+      );
+    });
+  }
+
+  const passTag = (d) => {
+    if (!d.passExpiryDate) return '<span class="tag red">none</span>';
+    const left = new Date(d.passExpiryDate) - Date.now();
+    if (left <= 0) return `<span class="tag red">expired ${fmtDate(d.passExpiryDate)}</span>`;
+    const days = Math.ceil(left / 86400000);
+    return `<span class="tag ${days <= 2 ? 'yellow' : 'green'}">${days}d • ${fmtDate(d.passExpiryDate)}</span>`;
+  };
+
+  /* ------------------------------- auth -------------------------------- */
+
+  function showApp(loggedIn) {
+    $('#login-view').classList.toggle('hidden', loggedIn);
+    $('#app-view').classList.toggle('hidden', !loggedIn);
+    if (loggedIn) go(view);
+  }
+
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    $('#login-error').textContent = '';
+    try {
+      const res = await api('POST', '/api/auth/login', { phone: f.get('phone'), password: f.get('password'), role: 'ADMIN' });
+      if (res.user.role !== 'ADMIN') throw new Error('This account is not an admin');
+      token = res.token;
+      localStorage.setItem('og_admin_token', token);
+      showApp(true);
+    } catch (err) {
+      $('#login-error').textContent = err.message;
+    }
+  });
+
+  function logout() {
+    token = '';
+    localStorage.removeItem('og_admin_token');
+    clearInterval(refreshTimer);
+    showApp(false);
+  }
+  $('#logout').addEventListener('click', logout);
+
+  /* ----------------------------- navigation ---------------------------- */
+
+  const TITLES = {
+    dashboard: 'Dashboard',
+    drivers: 'Driver approvals & passes',
+    passes: 'Subscription pass requests',
+    vehicles: 'Vehicle change requests',
+    places: 'New place requests',
+    settings: 'Payment & support settings',
+    users: 'Users, blocks & penalties',
+    landmarks: 'Zones & landmarks',
+    routes: 'Toto sharing routes',
+    rides: 'Rides',
+  };
+  const LOADERS = {
+    dashboard: loadDashboard,
+    drivers: loadDrivers,
+    passes: loadPasses,
+    vehicles: loadVehicleChanges,
+    places: loadPlaceRequests,
+    settings: loadSettings,
+    users: loadUsers,
+    landmarks: loadLandmarks,
+    routes: loadRoutes,
+    rides: loadRides,
+  };
+
+  function go(v) {
+    view = v;
+    $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
+    $$('main section').forEach((s) => s.classList.toggle('hidden', s.dataset.section !== v));
+    $('#view-title').textContent = TITLES[v];
+    $('#sidebar').classList.remove('open');
+    refresh();
+    clearInterval(refreshTimer);
+    if (v === 'dashboard' || v === 'rides') refreshTimer = setInterval(refresh, 15000);
+  }
+
+  async function refresh() {
+    try {
+      await LOADERS[view]();
+      $('#last-refresh').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  $('#nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-view]');
+    if (a) go(a.dataset.view);
+  });
+  $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+
+  /* ------------------------------ dashboard ---------------------------- */
+
+  async function loadDashboard() {
+    const s = await api('GET', '/api/admin/stats');
+    const cards = [
+      ['Online drivers', s.onlineDrivers],
+      ['Searching now', s.searching],
+      ['Active trips', s.activeRides],
+      ['Completed (24h)', s.completed24h],
+      ['GMV (24h)', '₹' + s.gmv24h.toLocaleString('en-IN')],
+      ['Cancelled (24h)', s.cancelled24h],
+      ['Riders', s.riders],
+      ['Drivers', s.drivers],
+      ['Awaiting approval', s.pendingVerification, s.pendingVerification > 0],
+      ['Pass requests', s.pendingPasses, s.pendingPasses > 0],
+      ['Vehicle changes', s.vehicleChanges, s.vehicleChanges > 0],
+      ['Place requests', s.pendingPlaces, s.pendingPlaces > 0],
+      ['Scheduled rides', s.scheduledRides],
+      ['Passes expired', s.expiredPasses],
+      ['Pending penalties', s.penalties],
+      ['Blocked users', s.blocked],
+      ['Landmarks', s.landmarks],
+    ];
+    $('#stats').innerHTML = cards
+      .map(([k, v, alert]) => `<div class="stat ${alert ? 'alert' : ''}"><small>${k}</small><b>${esc(v)}</b></div>`)
+      .join('');
+    $('#badge-drivers').textContent = s.pendingVerification || '';
+    $('#badge-passes').textContent = s.pendingPasses || '';
+    $('#badge-vehicles').textContent = s.vehicleChanges || '';
+    $('#badge-places').textContent = s.pendingPlaces || '';
+    const { items } = await api('GET', '/api/admin/rides?status=active&limit=50');
+    renderRides($('#live-rides'), items, 'No live rides right now');
+  }
+
+  /* ------------------------------- drivers ----------------------------- */
+
+  async function loadDrivers() {
+    const q = encodeURIComponent($('#driver-q').value.trim());
+    const { items } = await api('GET', `/api/admin/drivers?status=${state.driverStatus}&q=${q}`);
+    table(
+      $('#drivers-table'),
+      ['Driver', 'Vehicle', 'UPI', 'Status', 'Pass', 'Rating', 'Actions'],
+      items.map(
+        (d) => `<tr>
+          <td><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.phone)} • joined ${fmtDate(d.createdAt)}</span></td>
+          <td>${esc(d.vehicleType)}<br><span class="plate">${esc(d.vehicleNumber)}</span>${d.assignedRouteId ? `<br><span class="small muted">${esc(d.assignedRouteId.routeName)}</span>` : ''}</td>
+          <td class="small">${esc(d.upiId)}</td>
+          <td>${VSTATUS[d.verificationStatus] || VSTATUS.NOT_SUBMITTED}<br><span class="small muted">${d.documentCount || 0} doc(s)</span>
+              ${d.isOnline ? '<span class="tag green">online</span>' : ''}${d.isBlocked ? '<span class="tag red">blocked</span>' : ''}</td>
+          <td>${passTag(d)}</td>
+          <td>★ ${Number(d.rating || 5).toFixed(1)}<br><span class="small muted">${d.totalRides} rides</span></td>
+          <td><div class="actions">
+            <button class="btn sm ${d.verificationStatus === 'PENDING' ? 'primary' : ''}" data-act="docs" data-id="${d._id}">📂 Review docs</button>
+            ${d.isVerified ? `<button class="btn sm danger" data-act="verify" data-id="${d._id}" data-v="false">Unverify</button>` : ''}
+            <button class="btn sm" data-act="extend" data-id="${d._id}" data-days="1">+1d</button>
+            <button class="btn sm" data-act="extend" data-id="${d._id}" data-days="7">+7d</button>
+            <button class="btn sm" data-act="extend" data-id="${d._id}" data-days="30">+30d</button>
+            <button class="btn sm ${d.isBlocked ? 'ok' : 'danger'}" data-act="block" data-id="${d._id}" data-v="${!d.isBlocked}">${d.isBlocked ? 'Unblock' : 'Block'}</button>
+          </div></td></tr>`
+      ),
+      'No drivers match'
+    );
+  }
+
+  $('#driver-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.driverStatus = b.dataset.status;
+    $$('#driver-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadDrivers();
+  });
+  $('#driver-q').addEventListener('input', debounce(loadDrivers));
+
+  /** Document review: see every photo, then approve the driver or reject with a reason. */
+  async function reviewDocs(id) {
+    const { driver, documents, required } = await api('GET', `/api/admin/drivers/${id}/documents`);
+    const urls = {};
+    await Promise.all(documents.map(async (d) => (urls[d._id] = await authImage(`/api/admin/documents/${d._id}/image`).catch(() => ''))));
+    const cards = ['DL', 'RC', 'ID', 'VEHICLE']
+      .map((type) => {
+        const d = documents.find((x) => x.type === type);
+        const req = required.includes(type);
+        if (!d) return `<div class="doc-card missing"><b>${DOC_NAMES[type]}</b><span class="tag ${req ? 'red' : ''}">${req ? 'missing (required)' : 'not uploaded'}</span></div>`;
+        const tag = { PENDING: 'yellow', APPROVED: 'green', REJECTED: 'red' }[d.status];
+        return `<div class="doc-card">
+          <a href="${urls[d._id]}" target="_blank" rel="noopener"><img src="${urls[d._id]}" alt="${DOC_NAMES[type]}"></a>
+          <b>${DOC_NAMES[type]}</b>
+          <span><span class="tag ${tag}">${d.status.toLowerCase()}</span> <span class="small muted">${fmtDate(d.updatedAt)}</span></span>
+          ${d.note ? `<span class="small" style="color:#fca5a5">${esc(d.note)}</span>` : ''}
+          <label class="check small"><input type="checkbox" name="reject" value="${type}"> needs re-upload</label>
+        </div>`;
+      })
+      .join('');
+    const missing = required.filter((t) => !documents.some((d) => d.type === t));
+    const form = await modal(
+      `Documents • ${driver.name} (${driver.phone})`,
+      `<p class="small muted">${esc(driver.vehicleType)} • <span class="plate">${esc(driver.vehicleNumber)}</span> • status: ${VSTATUS[driver.verificationStatus] || ''}</p>
+       ${missing.length ? `<div class="warn-box">Missing required: ${missing.map((t) => DOC_NAMES[t]).join(', ')}</div>` : ''}
+       <div class="doc-grid">${cards}</div>
+       <label>Reason (shown to the driver if you reject)<textarea name="note" rows="2" placeholder="e.g. Driving licence photo is blurry, please re-upload"></textarea></label>
+       <div class="actions"><button type="button" class="btn danger" id="doc-reject">✖ Reject / ask to re-upload</button></div>`,
+      '✔ Approve driver'
+    );
+    Object.values(urls).forEach((u) => u && setTimeout(() => URL.revokeObjectURL(u), 60000));
+    if (form === 'rejected') return;
+    if (!form) return;
+    if (missing.length && !confirm('Some required documents are missing. Approve anyway?')) return;
+    await api('PATCH', `/api/admin/drivers/${id}/verify`, { isVerified: true });
+    toast('Driver approved. They can go online now.');
+    refresh();
+  }
+
+  // Reject button inside the review modal
+  $('#modal-body').addEventListener('click', async (e) => {
+    if (e.target.id !== 'doc-reject') return;
+    const dlg = $('#modal');
+    const note = $('#modal-body textarea[name=note]').value.trim();
+    const rejectTypes = $('#modal-body input[name=reject]:checked').map((c) => c.value);
+    if (!note) return toast('Write a reason so the driver knows what to fix', true);
+    const id = dlg.dataset.driverId;
+    try {
+      await api('POST', `/api/admin/drivers/${id}/reject`, { note, rejectTypes });
+      dlg.close('rejected');
+      toast('Driver asked to fix documents');
+      refresh();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  /* --------------------------- vehicle changes ------------------------- */
+
+  async function loadVehicleChanges() {
+    const { items } = await api('GET', `/api/admin/vehicle-changes?status=${state.vcStatus}`);
+    table(
+      $('#vc-table'),
+      ['Requested', 'Driver', 'Current', 'New', 'RC photo', 'Reason', 'Actions'],
+      items.map((r) => {
+        const d = r.driverId || {};
+        return `<tr>
+          <td>${fmtDate(r.createdAt)}</td>
+          <td><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.phone)}</span></td>
+          <td>${esc(r.fromType)}<br><span class="plate">${esc(r.fromNumber)}</span></td>
+          <td><b>${esc(r.vehicleType)}</b><br><span class="plate">${esc(r.vehicleNumber)}</span></td>
+          <td>${r.hasRc ? `<button class="btn sm" data-act="vc-rc" data-id="${r._id}">View RC</button>` : '<span class="muted small">none</span>'}</td>
+          <td class="small">${esc(r.reason) || '—'}</td>
+          <td>${r.status === 'PENDING'
+            ? `<div class="actions"><button class="btn sm ok" data-act="vc-approve" data-id="${r._id}">Approve</button>
+               <button class="btn sm danger" data-act="vc-reject" data-id="${r._id}">Reject</button></div>`
+            : `<span class="tag ${r.status === 'APPROVED' ? 'green' : 'red'}">${r.status.toLowerCase()}</span>${r.note ? `<br><span class="small muted">${esc(r.note)}</span>` : ''}`}</td></tr>`;
+      }),
+      'No requests'
+    );
+  }
+
+  $('#vc-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.vcStatus = b.dataset.status;
+    $('#vc-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadVehicleChanges();
+  });
+
+  /* ---------------------------- place requests ------------------------- */
+
+  async function loadPlaceRequests() {
+    const { items } = await api('GET', `/api/admin/place-requests?status=${state.prStatus}`);
+    state.placeRequests = items;
+    if (!state.zones.length) state.zones = (await api('GET', '/api/landmarks/zones').catch(() => ({ zones: [] }))).zones;
+    table(
+      $('#pr-table'),
+      ['Requested', 'Place', 'Area', 'Location', 'Votes', 'By', 'Actions'],
+      items.map((r) => {
+        const by = (r.requestedBy || [])
+          .slice(0, 3)
+          .map((x) => `${esc(x.userId?.name || '?')} <span class="muted">(${esc((x.role || '').toLowerCase())})</span>`)
+          .join('<br>');
+        const map = `https://www.google.com/maps?q=${r.lat},${r.lng}`;
+        return `<tr>
+          <td class="small">${fmtDate(r.createdAt)}</td>
+          <td><b>${esc(r.name)}</b>${r.note ? `<br><span class="small muted">${esc(r.note)}</span>` : ''}</td>
+          <td class="small">${esc(r.zone) || '—'}</td>
+          <td class="small"><a href="${map}" target="_blank" rel="noopener">${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} ↗</a></td>
+          <td><b>${r.votes}</b></td>
+          <td class="small">${by}${r.requestedBy.length > 3 ? `<br>+${r.requestedBy.length - 3} more` : ''}</td>
+          <td>${r.status === 'PENDING'
+            ? `<div class="actions"><button class="btn sm ok" data-act="pr-approve" data-id="${r._id}">Review &amp; add</button>
+               <button class="btn sm danger" data-act="pr-reject" data-id="${r._id}">Reject</button></div>`
+            : `<span class="tag ${r.status === 'APPROVED' ? 'green' : 'red'}">${r.status === 'APPROVED' ? 'added' : 'rejected'}</span>${r.reviewNote ? `<br><span class="small muted">${esc(r.reviewNote)}</span>` : ''}`}</td></tr>`;
+      }),
+      'No place requests'
+    );
+  }
+
+  async function approvePlace(id) {
+    const r = (state.placeRequests || []).find((x) => x._id === id);
+    if (!r) return;
+    const zones = (state.zones || []).map((z) => `<option value="${esc(z)}">`).join('');
+    const form = await modal(
+      'Add requested place',
+      `<p class="small muted">Check the pin on <a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Google Maps ↗</a>, correct the name, choose a zone.</p>
+       <datalist id="pr-zones">${zones}</datalist>
+       <label>Zone<input name="zone" list="pr-zones" required value="${esc(r.zone)}" placeholder="Newtown Action Area I"></label>
+       <div class="grid2">
+         <label>Name (English)<input name="name" required value="${esc(r.name)}"></label>
+         <label>নাম (বাংলা)<input name="bnName" value="${esc(r.bnName)}"></label>
+       </div>
+       <div class="grid2">
+         <label>Latitude<input name="lat" type="number" step="any" required value="${r.lat}"></label>
+         <label>Longitude<input name="lng" type="number" step="any" required value="${r.lng}"></label>
+       </div>
+       <label class="check"><input type="checkbox" name="isPopular"> Popular (quick chip)</label>`
+    );
+    if (!form) return;
+    const f = new FormData(form);
+    await api('POST', `/api/admin/place-requests/${id}/approve`, {
+      zone: f.get('zone'),
+      name: f.get('name'),
+      bnName: f.get('bnName'),
+      lat: Number(f.get('lat')),
+      lng: Number(f.get('lng')),
+      isPopular: f.get('isPopular') === 'on',
+    });
+    toast('Place added — requesters notified');
+    loadPlaceRequests();
+  }
+
+  $('#pr-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.prStatus = b.dataset.status;
+    $('#pr-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadPlaceRequests();
+  });
+
+  /* ------------------------------ settings ----------------------------- */
+
+  async function loadSettings() {
+    const { settings } = await api('GET', '/api/admin/settings');
+    const f = $('#settings-form');
+    f.companyUpiId.value = settings.companyUpiId || '';
+    f.companyUpiName.value = settings.companyUpiName || '';
+    f.supportWhatsApp.value = (settings.supportWhatsApp || '').replace(/^91/, '');
+    $('#settings-warn').classList.toggle('hidden', !/^offerga(d|r)i@upi$/i.test(settings.companyUpiId || ''));
+  }
+
+  $('#settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api('PUT', '/api/admin/settings', {
+        companyUpiId: f.companyUpiId.value.trim(),
+        companyUpiName: f.companyUpiName.value.trim(),
+        supportWhatsApp: f.supportWhatsApp.value.trim(),
+      });
+      $('#settings-saved').textContent = 'Saved ' + new Date().toLocaleTimeString('en-IN');
+      toast('Settings saved. The app uses them right away.');
+      loadSettings();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  /* ---------------------------- pass requests -------------------------- */
+
+  async function loadPasses() {
+    const { items } = await api('GET', `/api/admin/pass-requests?status=${state.passStatus}`);
+    table(
+      $('#passes-table'),
+      ['Submitted', 'Driver', 'Plan', 'Amount', 'UTR', 'Current pass', 'Actions'],
+      items.map((p) => {
+        const d = p.driverId || {};
+        return `<tr>
+          <td>${fmtDate(p.createdAt)}</td>
+          <td><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.phone)} • <span class="plate">${esc(d.vehicleNumber)}</span></span></td>
+          <td>${p.plan === 'DAY' ? '1 day' : '7 days'}</td>
+          <td><b>₹${p.amount}</b></td>
+          <td><code>${esc(p.utr)}</code></td>
+          <td>${passTag(d)}</td>
+          <td>${p.status === 'PENDING'
+            ? `<div class="actions"><button class="btn sm ok" data-act="pass-approve" data-id="${p._id}">Approve</button>
+               <button class="btn sm danger" data-act="pass-reject" data-id="${p._id}">Reject</button></div>`
+            : `<span class="tag ${p.status === 'APPROVED' ? 'green' : 'red'}">${p.status.toLowerCase()}</span>`}</td></tr>`;
+      }),
+      'No requests'
+    );
+  }
+
+  $('#pass-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.passStatus = b.dataset.status;
+    $$('#pass-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadPasses();
+  });
+
+  /* -------------------------------- users ------------------------------ */
+
+  async function loadUsers() {
+    const q = encodeURIComponent($('#user-q').value.trim());
+    const { items } = await api('GET', `/api/admin/users?role=${$('#user-role').value}&flag=${$('#user-flag').value}&q=${q}`);
+    table(
+      $('#users-table'),
+      ['User', 'Role', 'Rides', 'Penalty', 'Status', 'Actions'],
+      items.map(
+        (u) => `<tr>
+          <td><b>${esc(u.name)}</b><br><span class="muted small">${esc(u.phone)}</span></td>
+          <td>${esc(u.role)}</td>
+          <td>${u.totalRides} • ★ ${Number(u.rating || 5).toFixed(1)}</td>
+          <td>${u.pendingPenalty > 0
+            ? `<span class="tag red">₹${u.pendingPenalty}</span><br><span class="small muted">to ${esc(u.penaltyDriverUpi)}${u.penaltyPaidClaimedAt ? ' • rider says paid' : ''}</span>`
+            : '—'}</td>
+          <td>${u.isBlocked ? '<span class="tag red">blocked</span>' : '<span class="tag green">active</span>'}</td>
+          <td><div class="actions">
+            ${u.role !== 'ADMIN' ? `<button class="btn sm ${u.isBlocked ? 'ok' : 'danger'}" data-act="block" data-id="${u._id}" data-v="${!u.isBlocked}">${u.isBlocked ? 'Unblock' : 'Block'}</button>` : ''}
+            ${u.pendingPenalty > 0 ? `<button class="btn sm" data-act="clear-penalty" data-id="${u._id}">Clear penalty</button>` : ''}
+            <button class="btn sm" data-act="reset-pw" data-id="${u._id}" data-name="${esc(u.name)}">Reset password</button>
+          </div></td></tr>`
+      ),
+      'No users match'
+    );
+  }
+  $('#user-q').addEventListener('input', debounce(loadUsers));
+  $('#user-role').addEventListener('change', loadUsers);
+  $('#user-flag').addEventListener('change', loadUsers);
+
+  /* ------------------------------ landmarks ---------------------------- */
+
+  async function loadLandmarks() {
+    const q = encodeURIComponent($('#lm-q').value.trim());
+    const zone = encodeURIComponent($('#lm-zone').value);
+    const { items, zones } = await api('GET', `/api/admin/landmarks?q=${q}&zone=${zone}`);
+    state.landmarks = items;
+    state.zones = zones;
+    const sel = $('#lm-zone');
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">All zones (${zones.length})</option>` + zones.map((z) => `<option ${z === cur ? 'selected' : ''}>${esc(z)}</option>`).join('');
+    table(
+      $('#lm-table'),
+      ['Zone', 'Name', 'বাংলা', 'Lat, Lng', 'Popular', 'Active', 'Actions'],
+      items.map(
+        (l) => `<tr>
+          <td>${esc(l.zone)}</td><td><b>${esc(l.name)}</b></td><td>${esc(l.bnName)}</td>
+          <td class="small"><a href="https://maps.google.com/?q=${l.lat},${l.lng}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}</a></td>
+          <td>${l.isPopular ? '⭐' : ''}</td>
+          <td>${l.isActive ? '<span class="tag green">yes</span>' : '<span class="tag red">no</span>'}</td>
+          <td><div class="actions"><button class="btn sm" data-act="lm-edit" data-id="${l._id}">Edit</button>
+            <button class="btn sm danger" data-act="lm-del" data-id="${l._id}">Delete</button></div></td></tr>`
+      ),
+      'No landmarks'
+    );
+  }
+  $('#lm-q').addEventListener('input', debounce(loadLandmarks));
+  $('#lm-zone').addEventListener('change', loadLandmarks);
+
+  async function editLandmark(l = {}) {
+    const zones = state.zones.map((z) => `<option value="${esc(z)}">`).join('');
+    const form = await modal(
+      l._id ? 'Edit landmark' : 'Add landmark',
+      `<datalist id="zones">${zones}</datalist>
+       <label>Zone<input name="zone" list="zones" required value="${esc(l.zone)}" placeholder="Newtown Action Area I"></label>
+       <div class="grid2">
+         <label>Name (English)<input name="name" required value="${esc(l.name)}" placeholder="Axis Mall Gate 1"></label>
+         <label>নাম (বাংলা)<input name="bnName" value="${esc(l.bnName)}" placeholder="অ্যাক্সিস মল গেট ১"></label>
+       </div>
+       <label>Paste "lat, lng" from Google Maps<input name="latlng" placeholder="22.5793, 88.4634"></label>
+       <div class="grid2">
+         <label>Latitude<input name="lat" type="number" step="any" required value="${l.lat ?? ''}"></label>
+         <label>Longitude<input name="lng" type="number" step="any" required value="${l.lng ?? ''}"></label>
+       </div>
+       <label class="check"><input type="checkbox" name="isPopular" ${l.isPopular ? 'checked' : ''}> Popular (shown as quick chip)</label>
+       <label class="check"><input type="checkbox" name="isActive" ${l.isActive !== false ? 'checked' : ''}> Active</label>`
+    );
+    if (!form) return;
+    const f = new FormData(form);
+    const body = {
+      zone: f.get('zone'),
+      name: f.get('name'),
+      bnName: f.get('bnName'),
+      lat: Number(f.get('lat')),
+      lng: Number(f.get('lng')),
+      isPopular: f.get('isPopular') === 'on',
+      isActive: f.get('isActive') === 'on',
+    };
+    try {
+      if (l._id) await api('PUT', `/api/admin/landmarks/${l._id}`, body);
+      else await api('POST', '/api/admin/landmarks', body);
+      toast('Saved');
+      loadLandmarks();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  // "22.57, 88.46" paste helper inside the modal
+  $('#modal-body').addEventListener('input', (e) => {
+    if (e.target.name !== 'latlng') return;
+    const m = e.target.value.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (m) {
+      $('#modal-body [name=lat]').value = m[1];
+      $('#modal-body [name=lng]').value = m[2];
+    }
+  });
+
+  $('#lm-add').addEventListener('click', () => editLandmark());
+
+  $('#lm-import').addEventListener('click', async () => {
+    const form = await modal(
+      'Import landmarks from CSV',
+      `<p class="muted small">Columns: <code>zone,name,bnName,lat,lng,isPopular</code>. Rows are matched on zone + name and updated if they already exist.</p>
+       <input type="file" accept=".csv,text/csv" id="csv-file">
+       <textarea name="csv" id="csv-text" placeholder="zone,name,bnName,lat,lng,isPopular&#10;Newtown Action Area I,Axis Mall Gate 1,অ্যাক্সিস মল গেট ১,22.5793,88.4634,true"></textarea>`,
+      'Import'
+    );
+    if (!form) return;
+    try {
+      const res = await api('POST', '/api/admin/landmarks/import', { csv: new FormData(form).get('csv') });
+      toast(`Imported ${res.upserted} landmarks${res.errors.length ? `, ${res.errors.length} rows skipped` : ''}`, res.errors.length > 0);
+      if (res.errors.length) console.table(res.errors);
+      loadLandmarks();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  $('#modal-body').addEventListener('change', async (e) => {
+    if (e.target.id !== 'csv-file' || !e.target.files[0]) return;
+    $('#csv-text').value = await e.target.files[0].text();
+  });
+
+  $('#lm-export').addEventListener('click', () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = state.landmarks.map((l) => [l.zone, l.name, l.bnName, l.lat, l.lng, !!l.isPopular].map(q).join(','));
+    const blob = new Blob(['﻿zone,name,bnName,lat,lng,isPopular\n' + rows.join('\n')], { type: 'text/csv' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'offergadi-landmarks.csv' });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  /* -------------------------------- routes ----------------------------- */
+
+  let routesCache = [];
+  async function loadRoutes() {
+    const { items } = await api('GET', '/api/admin/routes');
+    routesCache = items;
+    table(
+      $('#routes-table'),
+      ['Route', 'Stops', 'Drivers', 'Active', 'Actions'],
+      items.map(
+        (r) => `<tr>
+          <td><b>${esc(r.routeName)}</b><br><span class="muted small">${esc(r.bnRouteName)}</span></td>
+          <td class="small">${r.orderedLandmarks.map((l) => esc(l.name)).join(' → ')}</td>
+          <td>${r.driverCount}</td>
+          <td>${r.isActive ? '<span class="tag green">yes</span>' : '<span class="tag red">no</span>'}</td>
+          <td><div class="actions"><button class="btn sm" data-act="route-edit" data-id="${r._id}">Edit</button>
+            <button class="btn sm danger" data-act="route-del" data-id="${r._id}">Delete</button></div></td></tr>`
+      ),
+      'No routes yet'
+    );
+  }
+
+  async function editRoute(r = { orderedLandmarks: [] }) {
+    if (!state.landmarks.length) state.landmarks = (await api('GET', '/api/admin/landmarks')).items;
+    let stops = r.orderedLandmarks.map((l) => ({ _id: l._id, name: l.name }));
+    const options = state.landmarks.map((l) => `<option value="${l._id}">${esc(l.zone)} — ${esc(l.name)}</option>`).join('');
+    const renderStops = () => {
+      $('#stops').innerHTML =
+        stops
+          .map(
+            (s, i) => `<div class="stop-row"><b>${i + 1}</b><span>${esc(s.name)}</span>
+            <button type="button" class="btn sm" data-stop="up" data-i="${i}">↑</button>
+            <button type="button" class="btn sm" data-stop="down" data-i="${i}">↓</button>
+            <button type="button" class="btn sm danger" data-stop="rm" data-i="${i}">✕</button></div>`
+          )
+          .join('') || '<p class="muted small">No stops yet</p>';
+    };
+    const pending = modal(
+      r._id ? 'Edit route' : 'New Toto route',
+      `<div class="grid2">
+         <label>Route name<input name="routeName" required value="${esc(r.routeName)}" placeholder="Chinar Park ⇄ Ghuni"></label>
+         <label>বাংলা নাম<input name="bnRouteName" value="${esc(r.bnRouteName)}"></label>
+       </div>
+       <label>Add stop (in order)<div style="display:flex;gap:6px"><select id="stop-pick" style="flex:1">${options}</select>
+         <button type="button" class="btn" id="stop-add">Add</button></div></label>
+       <div class="stops" id="stops"></div>
+       <label class="check"><input type="checkbox" name="isActive" ${r.isActive !== false ? 'checked' : ''}> Active</label>`
+    );
+    renderStops();
+    const onClick = (e) => {
+      if (e.target.id === 'stop-add') {
+        const id = $('#stop-pick').value;
+        const lm = state.landmarks.find((l) => l._id === id);
+        if (lm && !stops.some((s) => s._id === id)) stops.push({ _id: id, name: lm.name });
+        renderStops();
+      }
+      const b = e.target.closest('[data-stop]');
+      if (!b) return;
+      const i = Number(b.dataset.i);
+      if (b.dataset.stop === 'rm') stops.splice(i, 1);
+      if (b.dataset.stop === 'up' && i > 0) [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]];
+      if (b.dataset.stop === 'down' && i < stops.length - 1) [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
+      renderStops();
+    };
+    $('#modal-body').addEventListener('click', onClick);
+    const form = await pending;
+    $('#modal-body').removeEventListener('click', onClick);
+    if (!form) return;
+    const f = new FormData(form);
+    const body = {
+      routeName: f.get('routeName'),
+      bnRouteName: f.get('bnRouteName'),
+      isActive: f.get('isActive') === 'on',
+      orderedLandmarks: stops.map((s) => s._id),
+    };
+    try {
+      if (r._id) await api('PUT', `/api/admin/routes/${r._id}`, body);
+      else await api('POST', '/api/admin/routes', body);
+      toast('Route saved');
+      loadRoutes();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+  $('#route-add').addEventListener('click', () => editRoute());
+
+  /* -------------------------------- rides ------------------------------ */
+
+  const STATUS_TAG = { BIDDING: 'yellow', ACCEPTED: 'yellow', ARRIVED: 'yellow', IN_PROGRESS: 'green', COMPLETED: 'green', CANCELLED: 'red', SCHEDULED: 'blue' };
+  function renderRides(el, items, empty) {
+    table(
+      el,
+      ['Time', 'Rider', 'Driver', 'Route', 'Vehicle', 'Fare', 'Status', ''],
+      items.map(
+        (r) => `<tr>
+          <td class="small">${fmtDate(r.createdAt)}</td>
+          <td>${esc(r.riderId?.name)}<br><span class="small muted">${esc(r.riderId?.phone)}</span></td>
+          <td>${r.driverId ? `${esc(r.driverId.name)}<br><span class="plate">${esc(r.driverId.vehicleNumber)}</span>` : '—'}</td>
+          <td class="small">${esc(r.pickupLandmark?.name)} → ${esc(r.dropLandmark?.name)}<br><span class="muted">${r.distanceKm} km${r.isNightSurge ? ' • 🌙' : ''}</span></td>
+          <td class="small">${esc(r.vehicleType)}${r.serviceType === 'PARCEL' ? '<br><span class="tag amber">📦 parcel</span>' : ''}${r.scheduledAt ? `<br><span class="tag">🗓 ${fmtDate(r.scheduledAt)}</span>` : ''}${r.parcel?.receiverName ? `<br><span class="muted">to ${esc(r.parcel.receiverName)} ${esc(r.parcel.receiverPhone)}</span>` : ''}</td>
+          <td><b>₹${r.finalAgreedFare ?? r.offeredFare}</b><br><span class="small muted">${r.paymentMode}</span></td>
+          <td><span class="tag ${STATUS_TAG[r.status]}">${r.status}</span>${r.penaltyApplied ? ' <span class="tag red">penalty</span>' : ''}
+            ${r.cancelReason ? `<br><span class="small muted">${esc(r.cancelledBy)}: ${esc(r.cancelReason)}</span>` : ''}</td>
+          <td>${['SCHEDULED', 'BIDDING', 'ACCEPTED', 'ARRIVED', 'IN_PROGRESS'].includes(r.status) ? `<button class="btn sm danger" data-act="ride-cancel" data-id="${r._id}">Force cancel</button>` : ''}</td></tr>`
+      ),
+      empty
+    );
+  }
+
+  async function loadRides() {
+    const { items } = await api('GET', `/api/admin/rides?status=${$('#ride-status').value}&limit=200`);
+    renderRides($('#rides-table'), items, 'No rides');
+  }
+  $('#ride-status').addEventListener('change', loadRides);
+
+  /* -------------------------- delegated actions ------------------------ */
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const { act, id } = b.dataset;
+    try {
+      switch (act) {
+        case 'verify': {
+          const approve = b.dataset.v === 'true';
+          let note = '';
+          if (!approve) {
+            note = prompt('Reason for removing approval (shown to the driver):') || '';
+            if (!note) return;
+          }
+          await api('PATCH', `/api/admin/drivers/${id}/verify`, { isVerified: approve, note });
+          toast(approve ? 'Driver approved' : 'Driver unverified');
+          break;
+        }
+        case 'docs':
+          $('#modal').dataset.driverId = id;
+          return reviewDocs(id);
+        case 'vc-rc': {
+          const url = await authImage(`/api/admin/vehicle-changes/${id}/rc`);
+          window.open(url, '_blank');
+          return;
+        }
+        case 'vc-approve':
+          if (!confirm('Approve this vehicle change? The driver will be taken offline and must go online again.')) return;
+          await api('POST', `/api/admin/vehicle-changes/${id}/approve`);
+          toast('Vehicle updated');
+          break;
+        case 'vc-reject': {
+          const note = prompt('Reason for rejecting (shown to the driver):');
+          if (note === null) return;
+          await api('POST', `/api/admin/vehicle-changes/${id}/reject`, { note });
+          toast('Request rejected');
+          break;
+        }
+        case 'extend':
+          await api('POST', `/api/admin/drivers/${id}/extend-pass`, { days: Number(b.dataset.days) });
+          toast(`Pass extended by ${b.dataset.days} day(s)`);
+          break;
+        case 'block':
+          if (b.dataset.v === 'true' && !confirm('Block this user? They will be logged out immediately.')) return;
+          await api('PATCH', `/api/admin/users/${id}/block`, { isBlocked: b.dataset.v === 'true' });
+          toast(b.dataset.v === 'true' ? 'Blocked' : 'Unblocked');
+          break;
+        case 'clear-penalty':
+          if (!confirm('Clear this pending penalty and unlock bookings?')) return;
+          await api('POST', `/api/admin/users/${id}/clear-penalty`);
+          toast('Penalty cleared');
+          break;
+        case 'reset-pw': {
+          const pw = prompt(`New password for ${b.dataset.name} (min 6 chars). Share it with them on WhatsApp.`);
+          if (!pw) return;
+          await api('POST', `/api/admin/users/${id}/reset-password`, { password: pw });
+          toast('Password reset');
+          return;
+        }
+        case 'pass-approve':
+          await api('POST', `/api/admin/pass-requests/${id}/approve`);
+          toast('Pass approved & extended');
+          break;
+        case 'pass-reject':
+          if (!confirm('Reject this payment?')) return;
+          await api('POST', `/api/admin/pass-requests/${id}/reject`);
+          toast('Rejected');
+          break;
+        case 'pr-approve':
+          await approvePlace(id);
+          break;
+        case 'pr-reject': {
+          const note = prompt('Reason (shown to the requester)', 'Already covered by a nearby landmark');
+          if (note === null) break;
+          await api('POST', `/api/admin/place-requests/${id}/reject`, { note });
+          toast('Rejected');
+          loadPlaceRequests();
+          break;
+        }
+        case 'lm-edit':
+          return editLandmark(state.landmarks.find((l) => l._id === id));
+        case 'lm-del':
+          if (!confirm('Delete this landmark? It will also be removed from routes.')) return;
+          await api('DELETE', `/api/admin/landmarks/${id}`);
+          toast('Deleted');
+          break;
+        case 'route-edit':
+          return editRoute(routesCache.find((r) => r._id === id));
+        case 'route-del':
+          if (!confirm('Delete this route? Drivers on it will be unassigned.')) return;
+          await api('DELETE', `/api/admin/routes/${id}`);
+          toast('Route deleted');
+          break;
+        case 'ride-cancel':
+          if (!confirm('Force-cancel this ride? Both parties will be notified.')) return;
+          await api('POST', `/api/admin/rides/${id}/cancel`, { reason: 'Cancelled by admin' });
+          toast('Ride cancelled');
+          break;
+        default:
+          return;
+      }
+      refresh();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  showApp(!!token);
+})();

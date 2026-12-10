@@ -1,0 +1,17 @@
+const mongoose = require('mongoose');
+
+/**
+ * Admin-editable app settings (one document, key "app").
+ * Empty values fall back to the .env defaults in src/config.
+ */
+const settingSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, unique: true },
+    companyUpiId: { type: String, trim: true, default: '' },
+    companyUpiName: { type: String, trim: true, default: '' },
+    supportWhatsApp: { type: String, trim: true, default: '' },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('Setting', settingSchema);

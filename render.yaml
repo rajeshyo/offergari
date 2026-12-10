@@ -1,0 +1,27 @@
+# Render Blueprint for the OfferGari API (REST + Socket.IO + admin panel at /admin).
+# Render dashboard -> New -> Blueprint -> pick this repo. Fill the "sync: false" values when asked.
+services:
+  - type: web
+    name: offergari-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # e.g. https://offergari.netlify.app
+      - key: COMPANY_UPI_ID
+        sync: false
+      - key: COMPANY_UPI_NAME
+        value: OfferGari
+      - key: SUPPORT_WHATSAPP
+        sync: false

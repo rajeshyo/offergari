@@ -1,0 +1,256 @@
+import { DecimalPipe } from '@angular/common';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Share } from '@capacitor/share';
+import {
+  AlertController,
+  IonButton,
+  IonContent,
+  IonHeader,
+  IonIcon,
+  IonSpinner,
+  IonToolbar,
+  ModalController,
+} from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import { callOutline, checkmarkCircle, logoWhatsapp, shieldOutline, star, starOutline } from 'ionicons/icons';
+import { Subscription } from 'rxjs';
+import { ApiService } from '../../../core/api.service';
+import { ConfigService } from '../../../core/config.service';
+import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { LocationService } from '../../../core/location.service';
+import { Ride } from '../../../core/models';
+import { SocketService } from '../../../core/socket.service';
+import { UiService } from '../../../core/ui.service';
+import { initials, mapsPinLink, openExternal, telLink, whatsappLink } from '../../../core/util';
+import { vehicleMeta } from '../../../core/vehicles';
+import { UpiQrComponent } from '../../../shared/upi-qr.component';
+
+interface DriverLocation {
+  rideId: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+}
+
+@Component({
+  selector: 'app-rider-active',
+  standalone: true,
+  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe],
+  templateUrl: './rider-active.page.html',
+  styleUrls: ['./rider-active.page.scss'],
+})
+export class RiderActivePage implements OnInit, OnDestroy {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private api = inject(ApiService);
+  private socket = inject(SocketService);
+  private modal = inject(ModalController);
+  private alerts = inject(AlertController);
+  private location = inject(LocationService);
+  private ui = inject(UiService);
+  private config = inject(ConfigService);
+  i18n = inject(I18nService);
+
+  readonly initials = initials;
+  readonly vehicleMeta = vehicleMeta;
+  readonly steps = ['ACCEPTED', 'ARRIVED', 'IN_PROGRESS'] as const;
+
+  rideId = '';
+  ride = signal<Ride | null>(null);
+  driverKm = signal<number | null>(null);
+  busy = signal(false);
+  /** Live GPS is being sent to the driver (until the trip starts). */
+  sharing = signal(false);
+  private finished = false;
+  private subs = new Subscription();
+  private shareTimer?: ReturnType<typeof setInterval>;
+
+  stepIndex = computed(() => this.steps.indexOf((this.ride()?.status ?? 'ACCEPTED') as (typeof this.steps)[number]));
+  canCancel = computed(() => ['ACCEPTED', 'ARRIVED'].includes(this.ride()?.status ?? ''));
+
+  constructor() {
+    addIcons({ callOutline, logoWhatsapp, shieldOutline, checkmarkCircle, star, starOutline });
+  }
+
+  ngOnInit() {
+    this.rideId = this.route.snapshot.paramMap.get('id')!;
+    const fromNav = this.router.getCurrentNavigation()?.extras.state?.['ride'] as Ride | undefined;
+    if (fromNav) this.ride.set(fromNav);
+    void this.load();
+
+    const onStatus = (r: Ride) => r._id === this.rideId && this.apply(r);
+    this.subs.add(this.socket.on<Ride>('ride_status').subscribe(onStatus));
+    this.subs.add(this.socket.on<Ride>('ride_confirmed').subscribe(onStatus));
+    this.subs.add(
+      this.socket.on<DriverLocation>('driver_location').subscribe((l) => {
+        if (l.rideId === this.rideId) this.driverKm.set(l.distanceKm);
+      })
+    );
+    this.subs.add(this.socket.reconnected$.subscribe(() => void this.load()));
+
+    // Share my live location with the driver until I'm picked up (every 15 s).
+    void this.shareLocation();
+    this.shareTimer = setInterval(() => void this.shareLocation(), 15000);
+  }
+
+  ngOnDestroy() {
+    this.subs.unsubscribe();
+    clearInterval(this.shareTimer);
+  }
+
+  private async shareLocation() {
+    if (!this.canCancel()) {
+      // Trip started / finished: nothing more to share.
+      if (this.ride() && !['ACCEPTED', 'ARRIVED'].includes(this.ride()!.status)) clearInterval(this.shareTimer);
+      this.sharing.set(false);
+      return;
+    }
+    const pos = await this.location.current();
+    if (!pos) return this.sharing.set(false);
+    try {
+      const res = await this.socket.emit<{ shared: boolean }>('rider_location', {
+        rideId: this.rideId,
+        lat: pos.lat,
+        lng: pos.lng,
+        accuracy: pos.accuracy,
+      });
+      this.sharing.set(!!res.shared);
+    } catch {
+      this.sharing.set(false);
+    }
+  }
+
+  async load() {
+    try {
+      const { ride } = await this.api.get<{ ride: Ride }>(`/api/rides/${this.rideId}`);
+      this.apply(ride);
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  private apply(r: Ride) {
+    const prev = this.ride()?.status;
+    this.ride.set(r);
+    if (r.driver?.distanceToPickupKm !== undefined && this.driverKm() === null) this.driverKm.set(r.driver.distanceToPickupKm);
+    if (r.status === 'COMPLETED' && !this.finished) void this.onCompleted(r);
+    if (r.status === 'CANCELLED' && !this.finished) void this.onCancelled(r);
+    if (prev && prev !== r.status && r.status === 'ARRIVED') void this.ui.toast(this.i18n.t('active.arrivedToast'), 'success', 4000);
+  }
+
+  call() {
+    const p = this.ride()?.driver?.phone;
+    if (p) openExternal(telLink(p));
+  }
+
+  whatsapp() {
+    const p = this.ride()?.driver?.phone;
+    if (p) openExternal(whatsappLink(p, this.i18n.t('active.waHello')));
+  }
+
+  /** SOS: share trip details + live location with family / friends. */
+  async sos() {
+    const r = this.ride();
+    if (!r) return;
+    const pos = await this.location.current();
+    const d = r.driver;
+    const text = [
+      '🚨 OfferGari SOS – I am on a ride',
+      `Driver: ${d?.name} (${d?.phone})`,
+      `Vehicle: ${this.i18n.vehicle(r.vehicleType)} ${d?.vehicleNumber}`,
+      `From: ${r.pickupLandmark.name}`,
+      `To: ${r.dropLandmark.name}`,
+      pos ? `My live location: ${mapsPinLink(pos.lat, pos.lng)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      await Share.share({ title: 'OfferGari SOS', text, dialogTitle: 'SOS' });
+    } catch {
+      openExternal(whatsappLink('', text)); // WhatsApp contact picker
+    }
+  }
+
+  async complete() {
+    const ok = await this.ui.confirm(this.i18n.t('active.completeTitle'), this.i18n.t('active.completeMsg'));
+    if (!ok) return;
+    this.busy.set(true);
+    try {
+      const res = await this.socket.emit<{ ride: Ride }>('complete_ride', { rideId: this.rideId });
+      this.apply(res.ride);
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async cancel() {
+    const r = this.ride();
+    if (!r) return;
+    const cfg = this.config.config();
+    const late = r.acceptedAt && Date.now() - new Date(r.acceptedAt).getTime() > cfg.lateCancelMinutes * 60000;
+    const msg = late
+      ? this.i18n.t('active.cancelLate', { amount: cfg.lateCancelPenalty, min: cfg.lateCancelMinutes })
+      : this.i18n.t('active.cancelFree', { min: cfg.lateCancelMinutes });
+    if (!(await this.ui.confirm(this.i18n.t('active.cancelTitle'), msg, this.i18n.t('active.cancelYes'), true))) return;
+    this.busy.set(true);
+    try {
+      this.finished = true;
+      const res = await this.socket.emit<{ ride: Ride; penalty: boolean }>('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled' });
+      if (res.penalty) await this.ui.info(this.i18n.t('penalty.title'), this.i18n.t('penalty.applied', { amount: cfg.lateCancelPenalty }));
+      await this.router.navigateByUrl('/rider', { replaceUrl: true });
+    } catch (e) {
+      this.finished = false;
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Trip done: show driver's UPI QR, then ask for a rating. */
+  private async onCompleted(r: Ride) {
+    this.finished = true;
+    const m = await this.modal.create({
+      component: UpiQrComponent,
+      componentProps: {
+        upiId: r.driver?.upiId ?? '',
+        payeeName: r.driver?.name ?? 'Driver',
+        amount: r.finalAgreedFare ?? r.offeredFare,
+        title: this.i18n.t(r.paymentMode === 'UPI' ? 'active.payDriverUpi' : 'active.payDriverCash'),
+        doneText: this.i18n.t('active.paidDone'),
+        mode: 'pay',
+        cashFirst: r.paymentMode !== 'UPI',
+      },
+      backdropDismiss: false,
+    });
+    await m.present();
+    await m.onDidDismiss();
+    await this.rate(r);
+    await this.router.navigateByUrl('/rider', { replaceUrl: true });
+  }
+
+  private async rate(r: Ride) {
+    const a = await this.alerts.create({
+      header: this.i18n.t('active.rateTitle', { name: r.driver?.name }),
+      inputs: [5, 4, 3, 2, 1].map((n) => ({ type: 'radio' as const, label: '★'.repeat(n) + '☆'.repeat(5 - n), value: n, checked: n === 5 })),
+      buttons: [
+        { text: this.i18n.t('common.skip'), role: 'cancel' },
+        { text: this.i18n.t('common.submit'), role: 'confirm' },
+      ],
+    });
+    await a.present();
+    const { role, data } = await a.onDidDismiss();
+    if (role === 'confirm' && data?.values) {
+      await this.api.post(`/api/rides/${r._id}/rate`, { rating: data.values }).catch(() => undefined);
+      await this.ui.toast(this.i18n.t('active.thanks'), 'success');
+    }
+  }
+
+  private async onCancelled(r: Ride) {
+    this.finished = true;
+    if (r.cancelledBy === 'DRIVER') await this.ui.info(this.i18n.t('active.driverCancelledTitle'), this.i18n.t('active.driverCancelledMsg'));
+    await this.router.navigateByUrl('/rider', { replaceUrl: true });
+  }
+}

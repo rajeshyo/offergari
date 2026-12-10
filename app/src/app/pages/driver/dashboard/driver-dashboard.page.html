@@ -1,0 +1,168 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <div class="bar">
+      <og-logo [size]="34" [animate]="true"></og-logo>
+      <div class="right">
+        <og-lang-toggle></og-lang-toggle>
+        <button class="icon-btn" (click)="menu()" aria-label="Menu"><ion-icon name="menu-outline"></ion-icon></button>
+      </div>
+    </div>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <ion-refresher slot="fixed" (ionRefresh)="load($event)">
+    <ion-refresher-content></ion-refresher-content>
+  </ion-refresher>
+
+  <div class="page">
+    <!-- Online toggle -->
+    <div class="online" [class.on]="presence.online()">
+      <div>
+        <div class="state">{{ (presence.online() ? 'dash.online' : 'dash.offline') | t }}</div>
+        <small>{{ (presence.online() ? 'dash.onlineHint' : 'dash.offlineHint') | t }}</small>
+      </div>
+      @if (toggling()) {
+        <ion-spinner name="crescent"></ion-spinner>
+      } @else {
+        <ion-toggle
+          [checked]="presence.online()"
+          (ionChange)="toggleOnline($event.detail.checked)"
+          [disabled]="!user()?.isVerified"
+          aria-label="Online"
+        ></ion-toggle>
+      }
+    </div>
+
+    @if (user() && !user()!.isVerified) {
+      <div class="verify" [class]="'verify ' + (data()?.verification?.status ?? user()!.verificationStatus ?? 'NOT_SUBMITTED')">
+        <div class="v-head">
+          <b>🛡️ {{ 'verify.title' | t }}</b>
+          <small>
+            @switch (data()?.verification?.status ?? user()!.verificationStatus) {
+              @case ('PENDING') { {{ 'verify.PENDING' | t }} }
+              @case ('REJECTED') { {{ 'verify.REJECTED' | t: { note: data()?.verification?.note || '' } }} }
+              @default { {{ 'verify.NOT_SUBMITTED' | t }} }
+            }
+          </small>
+        </div>
+        @if (data()?.verification; as v) {
+          <og-doc-uploader [info]="v" (updated)="onDocsUpdated($event)"></og-doc-uploader>
+        }
+        <small class="v-foot">🔒 {{ 'dash.cantOnline' | t }}</small>
+      </div>
+    }
+
+    <!-- Subscription pass -->
+    @if (data(); as d) {
+      <div class="banner pass" [class.expired]="!d.pass.active">
+        <div class="pass-info">
+          <b>
+            @if (d.pass.active) {
+              🎟️ {{ 'dash.passActive' | t }}
+            } @else {
+              ⛔ {{ 'dash.passExpired' | t }}
+            }
+          </b>
+          @if (d.pass.active) {
+            <small>
+              @if (d.pass.daysLeft > 1) {
+                {{ 'dash.daysLeft' | t: { n: d.pass.daysLeft } }}
+              } @else {
+                {{ 'dash.hoursLeft' | t: { n: d.pass.hoursLeft } }}
+              }
+              • {{ d.pass.expiry | date: 'd MMM, h:mm a' }}
+            </small>
+          } @else {
+            <small>{{ 'dash.passExpiredHint' | t }}</small>
+          }
+          @if (d.pass.pendingRequest; as pr) {
+            <small class="pending">⏳ {{ 'dash.passPending' | t: { amount: pr.amount, utr: pr.utr } }}</small>
+          }
+        </div>
+        <ion-button size="small" (click)="recharge()">
+          <ion-icon slot="start" name="wallet-outline"></ion-icon>{{ 'dash.recharge' | t }}
+        </ion-button>
+      </div>
+      <div class="plans muted">₹{{ d.pass.plans.DAY.price }}/{{ 'dash.day' | t }} • ₹{{ d.pass.plans.WEEK.price }}/{{ 'dash.week' | t }}</div>
+
+      <!-- Stats -->
+      <div class="stats">
+        <div class="stat">
+          <small>{{ 'dash.todayRides' | t }}</small>
+          <b>{{ d.today.rides }}</b>
+        </div>
+        <div class="stat">
+          <small>{{ 'dash.todayEarnings' | t }}</small>
+          <b>₹{{ d.today.earnings }}</b>
+        </div>
+        <div class="stat">
+          <small>{{ 'dash.rating' | t }}</small>
+          <b><ion-icon name="star"></ion-icon>{{ d.rating | number: '1.1-1' }}</b>
+        </div>
+      </div>
+
+      <!-- Vehicle -->
+      <div class="vehicle">
+        <og-vehicle-icon [type]="d.user.vehicleType" [size]="76" [moving]="presence.online()"></og-vehicle-icon>
+        <div>
+          <b>{{ i18n.vehicle(d.user.vehicleType) }}</b>
+          <span class="plate">{{ d.user.vehicleNumber }}</span>
+        </div>
+        <div class="upi muted">UPI: {{ d.user.upiId }}</div>
+      </div>
+
+      <!-- Toto sharing route -->
+      @if (isToto()) {
+        <div class="card">
+          <div class="card-title"><ion-icon name="navigate-outline"></ion-icon> {{ 'dash.myRoute' | t }}</div>
+          <ion-select
+            interface="action-sheet"
+            [placeholder]="'dash.chooseRoute' | t"
+            [value]="d.user.assignedRouteId"
+            (ionChange)="setRoute($event.detail.value)"
+            [disabled]="presence.online()"
+          >
+            @for (r of routes(); track r._id) {
+              <ion-select-option [value]="r._id">{{ routeName(r) }}</ion-select-option>
+            }
+          </ion-select>
+          @if (presence.online()) {
+            <small class="muted">{{ 'dash.routeLocked' | t }}</small>
+          }
+        </div>
+      }
+
+      <!-- Cancellation fees owed to me -->
+      @if (d.penaltiesOwed.length) {
+        <div class="card">
+          <div class="card-title">💸 {{ 'dash.feesOwed' | t }}</div>
+          @for (p of d.penaltiesOwed; track p._id) {
+            <div class="fee">
+              <div>
+                <b>{{ p.name }}</b> — ₹{{ p.pendingPenalty }}
+                @if (p.penaltyPaidClaimedAt) {
+                  <div class="claimed">{{ 'dash.riderSaysPaid' | t }}</div>
+                }
+              </div>
+              <ion-button size="small" color="success" (click)="confirmPenalty(p._id, p.name, p.pendingPenalty)">
+                {{ 'dash.received' | t }}
+              </ion-button>
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      <div class="center"><ion-spinner name="crescent"></ion-spinner></div>
+    }
+
+    @if (presence.online()) {
+      <div class="waiting">
+        <div class="radar"><span></span><span></span><span></span>
+          <og-vehicle-icon [type]="user()?.vehicleType" [moving]="true" [size]="96"></og-vehicle-icon>
+        </div>
+        <p>{{ 'dash.waitingRides' | t }}</p>
+      </div>
+    }
+  </div>
+</ion-content>

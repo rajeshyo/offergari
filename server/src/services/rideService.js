@@ -1,0 +1,714 @@
+/**
+ * Ride lifecycle state machine. Used by the Socket.IO handlers and the REST API.
+ *
+ *   BIDDING ──accept──▶ ACCEPTED ──arrived──▶ ARRIVED ──PIN──▶ IN_PROGRESS ──▶ COMPLETED
+ *      │                    │                    │
+ *      └──── cancel / search timeout ────────────┴──────────▶ CANCELLED
+ *
+ * Every state change uses a conditional findOneAndUpdate on the current status,
+ * so two drivers racing to accept the same ride can never both win.
+ */
+const crypto = require('crypto');
+const config = require('../config');
+const { User, Ride, Landmark } = require('../models');
+const { HttpError } = require('../utils/errors');
+const { calculateFare, roadDistanceKm, minAllowedOffer } = require('../utils/pricing');
+const { haversineKm, round } = require('../utils/geo');
+const { emitToUser } = require('../sockets/io');
+const { sendPush } = require('./notify');
+const dispatch = require('./dispatch');
+
+const ACTIVE = Ride.ACTIVE_STATUSES;
+const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber upiId photoUrl currentLat currentLng';
+const RIDER_PUBLIC = 'name phone rating totalRides photoUrl';
+
+const snapshot = (lm) => ({ _id: lm._id, zone: lm.zone, name: lm.name, bnName: lm.bnName, lat: lm.lat, lng: lm.lng });
+const randomPin = () => crypto.randomInt(1000, 10000);
+
+/** Rider GPS is only useful to the driver when the rider is actually at / near the pickup. */
+const GPS_MAX_FROM_PICKUP_KM = 1.5;
+function gpsNear(pickup, lat, lng, accuracy) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) return null;
+  if (haversineKm(la, ln, pickup.lat, pickup.lng) > GPS_MAX_FROM_PICKUP_KM) return null;
+  const acc = Number(accuracy);
+  return { lat: la, lng: ln, accuracy: Number.isFinite(acc) ? Math.round(acc) : null, at: new Date() };
+}
+const idStr = (v) => (v && v._id ? v._id.toString() : v ? v.toString() : null);
+
+/* ------------------------------------------------------------------ */
+/*  Client payload shapes                                             */
+/* ------------------------------------------------------------------ */
+
+function driverCard(d, ride) {
+  if (!d) return null;
+  const card = {
+    _id: d._id,
+    name: d.name,
+    phone: d.phone,
+    rating: round(d.rating ?? 5, 1),
+    totalRides: d.totalRides,
+    vehicleType: d.vehicleType,
+    vehicleNumber: d.vehicleNumber,
+    upiId: d.upiId,
+    photoUrl: d.photoUrl,
+    currentLat: d.currentLat,
+    currentLng: d.currentLng,
+  };
+  if (ride && d.currentLat != null) {
+    card.distanceToPickupKm = round(
+      haversineKm(d.currentLat, d.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng),
+      1
+    );
+  }
+  return card;
+}
+
+const riderCard = (r) =>
+  r ? { _id: r._id, name: r.name, phone: r.phone, rating: round(r.rating ?? 5, 1), photoUrl: r.photoUrl } : null;
+
+const baseRide = (ride) => ({
+  _id: ride._id,
+  status: ride.status,
+  vehicleType: ride.vehicleType,
+  pickupLandmark: ride.pickupLandmark,
+  dropLandmark: ride.dropLandmark,
+  landmarkNote: ride.landmarkNote,
+  pickupGps: ride.pickupGps || null,
+  riderLive: ride.riderLive || null,
+  distanceKm: ride.distanceKm,
+  recommendedFare: ride.recommendedFare,
+  offeredFare: ride.offeredFare,
+  finalAgreedFare: ride.finalAgreedFare,
+  paymentMode: ride.paymentMode,
+  isNightSurge: ride.isNightSurge,
+  searchExpiresAt: ride.searchExpiresAt,
+  acceptedAt: ride.acceptedAt,
+  arrivedAt: ride.arrivedAt,
+  startedAt: ride.startedAt,
+  completedAt: ride.completedAt,
+  cancelledBy: ride.cancelledBy,
+  cancelReason: ride.cancelReason,
+  penaltyApplied: ride.penaltyApplied,
+  riderRating: ride.riderRating,
+  createdAt: ride.createdAt,
+  serviceType: ride.serviceType || 'RIDE',
+  parcel: ride.parcel && ride.parcel.itemType ? ride.parcel : null,
+  scheduledAt: ride.scheduledAt || null,
+  dispatchedAt: ride.dispatchedAt || null,
+});
+
+/** Rider view: includes the start PIN and the assigned driver. */
+async function riderView(ride) {
+  const withPin = ride.startPin !== undefined ? ride : await Ride.findById(ride._id).select('+startPin');
+  const driver = ride.driverId ? await User.findById(idStr(ride.driverId)).select(DRIVER_PUBLIC) : null;
+  return { ...baseRide(ride), startPin: withPin?.startPin ?? null, driver: driverCard(driver, ride) };
+}
+
+/** Driver view: never includes the start PIN. */
+async function driverView(ride) {
+  const rider = await User.findById(idStr(ride.riderId)).select(RIDER_PUBLIC);
+  const driver = ride.driverId ? await User.findById(idStr(ride.driverId)).select(DRIVER_PUBLIC) : null;
+  return { ...baseRide(ride), rider: riderCard(rider), driver: driverCard(driver, ride) };
+}
+
+/** Push both parties their own view of the ride. */
+async function broadcastStatus(ride, event = 'ride_status') {
+  emitToUser(ride.riderId, event, await riderView(ride));
+  if (ride.driverId) emitToUser(ride.driverId, event, await driverView(ride));
+}
+
+/* ------------------------------------------------------------------ */
+/*  Guards                                                            */
+/* ------------------------------------------------------------------ */
+
+async function activeRideFor(user) {
+  const field = user.role === 'DRIVER' ? 'driverId' : 'riderId';
+  const statuses = user.role === 'DRIVER' ? ACTIVE : ['BIDDING', ...ACTIVE];
+  return Ride.findOne({ [field]: user._id, status: { $in: statuses } }).sort({ createdAt: -1 });
+}
+
+function assertRole(user, role) {
+  if (user.role !== role) throw new HttpError(403, `Only a ${role.toLowerCase()} can do this`);
+}
+
+async function loadRide(rideId) {
+  const ride = await Ride.findById(rideId);
+  if (!ride) throw new HttpError(404, 'Ride not found');
+  return ride;
+}
+
+function assertDriverCanWork(driver) {
+  if (!driver.isVerified) throw new HttpError(403, 'Your account is awaiting admin verification', 'NOT_VERIFIED');
+  if (!driver.hasActivePass()) throw new HttpError(402, 'Your subscription pass has expired', 'PASS_EXPIRED');
+}
+
+/* ------------------------------------------------------------------ */
+/*  Rider: create a ride request                                      */
+/* ------------------------------------------------------------------ */
+
+const SCHEDULE_MIN_LEAD_MIN = 20;
+const SCHEDULE_MAX_DAYS = 7;
+const SCHEDULE_MAX_UPCOMING = 3;
+const SCHEDULE_DISPATCH_LEAD_MIN = 10;
+const SCHEDULED_SEARCH_SEC = 600;
+const PARCEL_ITEMS = ['DOCUMENTS', 'FOOD', 'CLOTHES', 'ELECTRONICS', 'MEDICINE', 'OTHER'];
+
+function parseSchedule(value, now) {
+  if (value == null || value === '') return null;
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) throw new HttpError(400, 'Invalid schedule time');
+  if (at.getTime() < now.getTime() + SCHEDULE_MIN_LEAD_MIN * 60 * 1000) {
+    throw new HttpError(400, `Schedule at least ${SCHEDULE_MIN_LEAD_MIN} minutes ahead`, 'SCHEDULE_TOO_SOON');
+  }
+  if (at.getTime() > now.getTime() + SCHEDULE_MAX_DAYS * 86400 * 1000) {
+    throw new HttpError(400, `You can schedule up to ${SCHEDULE_MAX_DAYS} days ahead`, 'SCHEDULE_TOO_FAR');
+  }
+  return at;
+}
+
+function parseParcel(p) {
+  const parcel = p || {};
+  const itemType = PARCEL_ITEMS.includes(parcel.itemType) ? parcel.itemType : 'OTHER';
+  const receiverName = String(parcel.receiverName || '').trim().slice(0, 60);
+  const receiverPhone = String(parcel.receiverPhone || '').replace(/\D/g, '').slice(-10);
+  if (receiverName.length < 2) throw new HttpError(400, 'Receiver name is required', 'PARCEL_RECEIVER');
+  if (!/^[6-9]\d{9}$/.test(receiverPhone)) throw new HttpError(400, 'Enter a valid 10-digit receiver phone', 'PARCEL_RECEIVER');
+  return { itemType, description: String(parcel.description || '').trim().slice(0, 120), receiverName, receiverPhone };
+}
+
+async function createRide(rider, input) {
+  assertRole(rider, 'RIDER');
+  if (rider.pendingPenalty > 0) {
+    throw new HttpError(
+      402,
+      `Pay the ₹${rider.pendingPenalty} late-cancellation fee to unlock bookings`,
+      'PENALTY_PENDING'
+    );
+  }
+  const now = new Date();
+  const scheduledAt = parseSchedule(input?.scheduledAt, now);
+  if (scheduledAt) {
+    const upcoming = await Ride.countDocuments({ riderId: rider._id, status: 'SCHEDULED' });
+    if (upcoming >= SCHEDULE_MAX_UPCOMING) {
+      throw new HttpError(409, `You can have at most ${SCHEDULE_MAX_UPCOMING} scheduled rides`, 'SCHEDULE_LIMIT');
+    }
+  } else if (await activeRideFor(rider)) {
+    throw new HttpError(409, 'You already have a ride in progress', 'ACTIVE_RIDE');
+  }
+  const serviceType = input?.serviceType === 'PARCEL' ? 'PARCEL' : 'RIDE';
+  const parcel = serviceType === 'PARCEL' ? parseParcel(input?.parcel) : undefined;
+
+  const { pickupLandmarkId, dropLandmarkId, offeredFare, paymentMode = 'CASH', landmarkNote = '' } =
+    input || {};
+  const { pickupLat, pickupLng, pickupAccuracy } = input || {};
+  if (!pickupLandmarkId || !dropLandmarkId) throw new HttpError(400, 'Pickup and drop are required');
+  if (String(pickupLandmarkId) === String(dropLandmarkId)) throw new HttpError(400, 'Pickup and drop must differ');
+
+  const [pickup, drop] = await Promise.all([Landmark.findById(pickupLandmarkId), Landmark.findById(dropLandmarkId)]);
+  if (!pickup || !drop) throw new HttpError(400, 'Unknown landmark');
+
+  // Parcels go by bike only.
+  const vehicleType = serviceType === 'PARCEL' ? 'BIKE' : input?.vehicleType;
+  const distanceKm = roadDistanceKm(pickup, drop);
+  let fare;
+  try {
+    fare = calculateFare(vehicleType, distanceKm, scheduledAt || now);
+  } catch {
+    throw new HttpError(400, 'Choose a vehicle type', 'BAD_VEHICLE');
+  }
+  const offer = Math.round(Number(offeredFare ?? fare.recommendedFare));
+  if (!Number.isFinite(offer)) throw new HttpError(400, 'Invalid fare');
+  if (offer < fare.minOffer) {
+    throw new HttpError(400, `Minimum offer for this trip is ₹${fare.minOffer}`, 'BELOW_FLOOR');
+  }
+  if (!['CASH', 'UPI'].includes(paymentMode)) throw new HttpError(400, 'Invalid payment mode');
+
+  const ride = await Ride.create({
+    riderId: rider._id,
+    vehicleType,
+    pickupLandmark: snapshot(pickup),
+    dropLandmark: snapshot(drop),
+    landmarkNote: String(landmarkNote).slice(0, 120),
+    pickupGps: scheduledAt ? undefined : gpsNear(pickup, pickupLat, pickupLng, pickupAccuracy),
+    serviceType,
+    parcel,
+    scheduledAt: scheduledAt || undefined,
+    distanceKm,
+    recommendedFare: fare.recommendedFare,
+    offeredFare: offer,
+    paymentMode,
+    isNightSurge: fare.isNightSurge,
+    status: scheduledAt ? 'SCHEDULED' : 'BIDDING',
+    searchExpiresAt: scheduledAt ? undefined : new Date(now.getTime() + config.searchWindowSec * 1000),
+  });
+
+  if (scheduledAt) return { ride: await riderView(ride), driversAlerted: 0, scheduled: true };
+  const driversAlerted = await dispatch.dispatchRide(ride, rider);
+  return { ride: await riderView(ride), driversAlerted };
+}
+
+/** Rider raises the offer (+₹10 boost). Resets the 90s search window and re-alerts drivers. */
+async function boostRide(rider, { rideId, amount = 10 }) {
+  assertRole(rider, 'RIDER');
+  const inc = Math.max(5, Math.min(100, Math.round(Number(amount) || 10)));
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, riderId: rider._id, status: 'BIDDING' },
+    {
+      $inc: { offeredFare: inc },
+      $set: { searchExpiresAt: new Date(Date.now() + config.searchWindowSec * 1000) },
+    },
+    { new: true }
+  );
+  if (!ride) throw new HttpError(409, 'This ride is no longer searching');
+
+  // Tell already-alerted drivers the new price, then alert any newly eligible drivers.
+  for (const id of ride.notifiedDriverIds) {
+    emitToUser(id, 'ride_updated', {
+      rideId: ride._id.toString(),
+      offeredFare: ride.offeredFare,
+      searchExpiresAt: ride.searchExpiresAt,
+    });
+  }
+  const driversAlerted = await dispatch.dispatchRide(ride, rider);
+  return { ride: await riderView(ride), driversAlerted };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Driver: counter bid / accept offer                                */
+/* ------------------------------------------------------------------ */
+
+async function counterBid(driver, { rideId, increment }) {
+  assertRole(driver, 'DRIVER');
+  assertDriverCanWork(driver);
+  const inc = Number(increment);
+  if (![10, 20, 30].includes(inc)) throw new HttpError(400, 'Counter bid must be +₹10, +₹20 or +₹30');
+
+  const ride = await loadRide(rideId);
+  if (ride.status !== 'BIDDING') throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
+  if (!ride.notifiedDriverIds.some((id) => id.equals(driver._id))) {
+    throw new HttpError(403, 'This ride was not offered to you');
+  }
+  if (await activeRideFor(driver)) throw new HttpError(409, 'Finish your current trip first');
+
+  const amount = ride.offeredFare + inc;
+  const distanceToPickupKm =
+    driver.currentLat != null
+      ? round(haversineKm(driver.currentLat, driver.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng), 1)
+      : null;
+  const expiresAt = new Date(Date.now() + config.counterBidSec * 1000);
+
+  // Replace any previous bid from this driver.
+  await Ride.updateOne({ _id: ride._id, status: 'BIDDING' }, { $pull: { bids: { driverId: driver._id } } });
+  const updated = await Ride.findOneAndUpdate(
+    { _id: ride._id, status: 'BIDDING' },
+    { $push: { bids: { driverId: driver._id, amount, distanceToPickupKm, expiresAt, status: 'PENDING' } } },
+    { new: true }
+  );
+  if (!updated) throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
+
+  const bid = {
+    rideId: ride._id.toString(),
+    driverId: driver._id.toString(),
+    driver: driverCard(driver, ride),
+    amount,
+    distanceToPickupKm,
+    expiresAt: expiresAt.toISOString(),
+  };
+  emitToUser(ride.riderId, 'rider_receive_counter', bid);
+  return { bid };
+}
+
+/**
+ * Lock a ride to a driver.
+ *  - Rider accepting a driver's counter bid: { rideId, driverId }
+ *  - Driver accepting the rider's offered fare: { rideId }
+ */
+async function acceptRide(actor, { rideId, driverId }) {
+  const ride = await loadRide(rideId);
+  if (ride.status !== 'BIDDING') throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
+
+  let driver;
+  let fare;
+  if (actor.role === 'RIDER') {
+    if (!ride.riderId.equals(actor._id)) throw new HttpError(403, 'Not your ride');
+    const bid = ride.bids.find((b) => b.driverId.toString() === String(driverId) && b.status === 'PENDING');
+    if (!bid) throw new HttpError(404, 'Offer not found');
+    if (bid.expiresAt && bid.expiresAt.getTime() < Date.now()) throw new HttpError(410, 'This offer has expired');
+    driver = await User.findById(bid.driverId);
+    fare = bid.amount;
+  } else if (actor.role === 'DRIVER') {
+    driver = actor;
+    if (!ride.notifiedDriverIds.some((id) => id.equals(driver._id))) {
+      throw new HttpError(403, 'This ride was not offered to you');
+    }
+    fare = ride.offeredFare;
+  } else {
+    throw new HttpError(403, 'Not allowed');
+  }
+
+  if (!driver || driver.isBlocked || !driver.isOnline) throw new HttpError(409, 'Driver is no longer available');
+  assertDriverCanWork(driver);
+  if (await activeRideFor(driver)) throw new HttpError(409, 'Driver is on another trip');
+
+  const now = new Date();
+  const confirmed = await Ride.findOneAndUpdate(
+    { _id: ride._id, status: 'BIDDING' },
+    {
+      $set: {
+        status: 'ACCEPTED',
+        driverId: driver._id,
+        finalAgreedFare: fare,
+        startPin: randomPin(),
+        acceptedAt: now,
+        'bids.$[mine].status': 'ACCEPTED',
+      },
+    },
+    { new: true, arrayFilters: [{ 'mine.driverId': driver._id }] }
+  ).select('+startPin');
+  if (!confirmed) throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
+
+  // Everyone else's card disappears.
+  for (const id of confirmed.notifiedDriverIds) {
+    if (!id.equals(driver._id)) emitToUser(id, 'ride_taken', { rideId: confirmed._id.toString() });
+  }
+  await broadcastStatus(confirmed, 'ride_confirmed');
+
+  const rider = await User.findById(confirmed.riderId);
+  sendPush(rider, {
+    title: 'Driver confirmed • ড্রাইভার কনফার্মড',
+    body: `${driver.name} (${driver.vehicleNumber}) is coming. Fare ₹${fare}`,
+    data: { type: 'RIDE_CONFIRMED', rideId: confirmed._id.toString() },
+  });
+  if (actor.role === 'RIDER') {
+    sendPush(driver, {
+      title: 'Ride confirmed • রাইড কনফার্মড',
+      body: `Go to ${confirmed.pickupLandmark.name}. Fare ₹${fare}`,
+      data: { type: 'RIDE_CONFIRMED', rideId: confirmed._id.toString() },
+      urgent: true,
+    });
+  }
+  return {
+    ride: actor.role === 'RIDER' ? await riderView(confirmed) : await driverView(confirmed),
+  };
+}
+
+/** Rider declines one driver's counter offer. */
+async function declineBid(rider, { rideId, driverId }) {
+  assertRole(rider, 'RIDER');
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, riderId: rider._id, status: 'BIDDING' },
+    { $set: { 'bids.$[b].status': 'DECLINED' } },
+    { new: true, arrayFilters: [{ 'b.driverId': driverId, 'b.status': 'PENDING' }] }
+  );
+  if (!ride) throw new HttpError(409, 'This ride is no longer searching');
+  emitToUser(driverId, 'bid_declined', { rideId: ride._id.toString() });
+  return { ok: true };
+}
+
+/** Driver swipes away an incoming request: never alert them for it again. */
+async function ignoreRide(driver, { rideId }) {
+  assertRole(driver, 'DRIVER');
+  await Ride.updateOne({ _id: rideId }, { $addToSet: { declinedByDriverIds: driver._id } });
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Trip progress                                                     */
+/* ------------------------------------------------------------------ */
+
+async function markArrived(driver, { rideId }) {
+  assertRole(driver, 'DRIVER');
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, driverId: driver._id, status: 'ACCEPTED' },
+    { $set: { status: 'ARRIVED', arrivedAt: new Date() } },
+    { new: true }
+  );
+  if (!ride) throw new HttpError(409, 'Cannot mark arrived now');
+  await broadcastStatus(ride);
+  const rider = await User.findById(ride.riderId);
+  sendPush(rider, {
+    title: 'Driver has arrived • ড্রাইভার পৌঁছে গেছে',
+    body: `${driver.name} is waiting at ${ride.pickupLandmark.name}. Share your PIN to start.`,
+    data: { type: 'DRIVER_ARRIVED', rideId: ride._id.toString() },
+    urgent: true,
+  });
+  return { ride: await driverView(ride) };
+}
+
+async function startTrip(driver, { rideId, pin }) {
+  assertRole(driver, 'DRIVER');
+  const ride = await Ride.findOne({ _id: rideId, driverId: driver._id }).select('+startPin');
+  if (!ride) throw new HttpError(404, 'Ride not found');
+  if (!['ACCEPTED', 'ARRIVED'].includes(ride.status)) throw new HttpError(409, 'Trip cannot be started now');
+  if (Number(pin) !== ride.startPin) throw new HttpError(400, 'Wrong PIN. Ask the rider again.', 'WRONG_PIN');
+
+  const started = await Ride.findOneAndUpdate(
+    { _id: ride._id, status: { $in: ['ACCEPTED', 'ARRIVED'] } },
+    { $set: { status: 'IN_PROGRESS', startedAt: new Date(), arrivedAt: ride.arrivedAt || new Date() } },
+    { new: true }
+  );
+  if (!started) throw new HttpError(409, 'Trip cannot be started now');
+  await broadcastStatus(started);
+  return { ride: await driverView(started) };
+}
+
+/** Either party may complete an in-progress trip. */
+async function completeRide(actor, { rideId }) {
+  const field = actor.role === 'DRIVER' ? 'driverId' : 'riderId';
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, [field]: actor._id, status: 'IN_PROGRESS' },
+    { $set: { status: 'COMPLETED', completedAt: new Date() } },
+    { new: true }
+  );
+  if (!ride) throw new HttpError(409, 'Only a trip in progress can be completed');
+  await User.updateMany({ _id: { $in: [ride.riderId, ride.driverId] } }, { $inc: { totalRides: 1 } });
+  await broadcastStatus(ride);
+  return { ride: actor.role === 'DRIVER' ? await driverView(ride) : await riderView(ride) };
+}
+
+/**
+ * Cancel a ride.
+ *  - Rider, while BIDDING: free.
+ *  - Rider, after a driver accepted: free within LATE_CANCEL_MINUTES, otherwise
+ *    bookings lock until ₹LATE_CANCEL_PENALTY is paid to that driver's UPI and
+ *    the driver confirms receipt.
+ *  - Driver, before the trip starts: free (rider is notified to search again).
+ */
+async function cancelRide(actor, { rideId, reason = '' }) {
+  const ride = await loadRide(rideId);
+  const now = new Date();
+  let penalty = false;
+
+  if (actor.role === 'RIDER') {
+    if (!ride.riderId.equals(actor._id)) throw new HttpError(403, 'Not your ride');
+    if (!['SCHEDULED', 'BIDDING', 'ACCEPTED', 'ARRIVED'].includes(ride.status)) {
+      throw new HttpError(409, 'A trip in progress cannot be cancelled');
+    }
+    if (ride.status !== 'BIDDING' && ride.acceptedAt) {
+      penalty = now - ride.acceptedAt > config.lateCancelMinutes * 60 * 1000;
+    }
+  } else if (actor.role === 'DRIVER') {
+    if (!ride.driverId || !ride.driverId.equals(actor._id)) throw new HttpError(403, 'Not your ride');
+    if (!['ACCEPTED', 'ARRIVED'].includes(ride.status)) throw new HttpError(409, 'This trip cannot be cancelled now');
+  } else if (actor.role !== 'ADMIN') {
+    throw new HttpError(403, 'Not allowed');
+  }
+
+  const prevStatus = ride.status;
+  const cancelled = await Ride.findOneAndUpdate(
+    { _id: ride._id, status: prevStatus },
+    {
+      $set: {
+        status: 'CANCELLED',
+        cancelledAt: now,
+        cancelledBy: actor.role,
+        cancelReason: String(reason).slice(0, 200),
+        penaltyApplied: penalty,
+      },
+    },
+    { new: true }
+  );
+  if (!cancelled) throw new HttpError(409, 'Ride status changed, please refresh');
+
+  if (penalty) {
+    const driver = await User.findById(cancelled.driverId);
+    await User.updateOne(
+      { _id: cancelled.riderId },
+      {
+        $set: {
+          pendingPenalty: config.lateCancelPenalty,
+          penaltyDriverUpi: driver?.upiId || '',
+          penaltyDriverId: cancelled.driverId,
+          penaltyRideId: cancelled._id,
+          penaltyPaidClaimedAt: null,
+        },
+      }
+    );
+  }
+
+  if (prevStatus === 'SCHEDULED') {
+    emitToUser(cancelled.riderId, 'ride_status', await riderView(cancelled));
+  } else if (prevStatus === 'BIDDING') {
+    for (const id of cancelled.notifiedDriverIds) emitToUser(id, 'ride_taken', { rideId: cancelled._id.toString() });
+    emitToUser(cancelled.riderId, 'ride_status', await riderView(cancelled));
+  } else {
+    await broadcastStatus(cancelled);
+    const otherId = actor.role === 'DRIVER' ? cancelled.riderId : cancelled.driverId;
+    const other = await User.findById(otherId);
+    sendPush(other, {
+      title: 'Ride cancelled • রাইড বাতিল',
+      body:
+        actor.role === 'DRIVER'
+          ? 'Your driver cancelled. Please search again.'
+          : `The rider cancelled.${penalty ? ` A ₹${config.lateCancelPenalty} fee will be paid to your UPI.` : ''}`,
+      data: { type: 'RIDE_CANCELLED', rideId: cancelled._id.toString() },
+    });
+  }
+  return { ride: actor.role === 'DRIVER' ? await driverView(cancelled) : await riderView(cancelled), penalty };
+}
+
+/** Rider rates the driver after a completed trip (running average). */
+async function rateDriver(rider, { rideId, rating }) {
+  const r = Math.round(Number(rating));
+  if (!(r >= 1 && r <= 5)) throw new HttpError(400, 'Rating must be 1-5');
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, riderId: rider._id, status: 'COMPLETED', riderRating: { $exists: false } },
+    { $set: { riderRating: r } },
+    { new: true }
+  );
+  if (!ride) throw new HttpError(409, 'Ride already rated or not completed');
+  const driver = await User.findById(ride.driverId);
+  if (driver) {
+    const count = driver.ratingCount || 0;
+    driver.rating = round((driver.rating * count + r) / (count + 1), 2);
+    driver.ratingCount = count + 1;
+    await driver.save();
+  }
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Background sweeper                                                */
+/* ------------------------------------------------------------------ */
+
+/** Cancel BIDDING rides whose 90s search window ran out with nobody accepted. */
+/**
+ * Rider shares live GPS while waiting for the driver (ACCEPTED / ARRIVED).
+ * Stored on the ride and forwarded to the driver as `rider_location`.
+ */
+async function updateRiderLocation(rider, { rideId, lat, lng, accuracy }) {
+  assertRole(rider, 'RIDER');
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) {
+    throw new HttpError(400, 'Invalid location');
+  }
+  const acc = Number(accuracy);
+  const point = { lat: la, lng: ln, accuracy: Number.isFinite(acc) ? Math.round(acc) : null, at: new Date() };
+  const ride = await Ride.findOneAndUpdate(
+    { _id: rideId, riderId: rider._id, status: { $in: ['ACCEPTED', 'ARRIVED'] } },
+    { $set: { riderLive: point } },
+    { new: true }
+  );
+  if (!ride) return { shared: false }; // trip started / ended: stop quietly
+  if (ride.driverId) {
+    const driver = await User.findById(ride.driverId).select('currentLat currentLng');
+    emitToUser(ride.driverId, 'rider_location', {
+      rideId: ride._id.toString(),
+      ...point,
+      distanceKm: driver?.currentLat != null ? round(haversineKm(driver.currentLat, driver.currentLng, la, ln), 2) : null,
+    });
+  }
+  return { shared: true };
+}
+
+async function expireStaleSearches() {
+  const stale = await Ride.find({ status: 'BIDDING', searchExpiresAt: { $lt: new Date() } }).limit(200);
+  for (const ride of stale) {
+    const expired = await Ride.findOneAndUpdate(
+      { _id: ride._id, status: 'BIDDING' },
+      { $set: { status: 'CANCELLED', cancelledBy: 'SYSTEM', cancelReason: 'NO_DRIVER', cancelledAt: new Date() } },
+      { new: true }
+    );
+    if (!expired) continue;
+    for (const id of expired.notifiedDriverIds) emitToUser(id, 'ride_taken', { rideId: expired._id.toString() });
+    emitToUser(expired.riderId, 'ride_expired', await riderView(expired));
+  }
+}
+
+/** Upcoming scheduled rides of a rider (soonest first). */
+async function scheduledRidesFor(rider) {
+  const items = await Ride.find({ riderId: rider._id, status: 'SCHEDULED' }).sort({ scheduledAt: 1 }).limit(10);
+  return Promise.all(items.map((r) => riderView(r)));
+}
+
+/**
+ * Turn scheduled rides that are due (≤10 min away) into live searches.
+ * A rider who is busy on another trip or owes a penalty gets the booking cancelled with a reason.
+ */
+async function dispatchDueScheduled() {
+  const now = new Date();
+  const due = await Ride.find({
+    status: 'SCHEDULED',
+    scheduledAt: { $lte: new Date(now.getTime() + SCHEDULE_DISPATCH_LEAD_MIN * 60 * 1000) },
+  })
+    .sort({ scheduledAt: 1 })
+    .limit(100);
+  for (const ride of due) {
+    const rider = await User.findById(ride.riderId);
+    let reason = '';
+    if (!rider || rider.isBlocked) reason = 'ACCOUNT_BLOCKED';
+    else if (rider.pendingPenalty > 0) reason = 'PENALTY_PENDING';
+    else {
+      const busy = await Ride.exists({
+        riderId: ride.riderId,
+        _id: { $ne: ride._id },
+        status: { $in: ['BIDDING', ...ACTIVE] },
+      });
+      if (busy) reason = 'RIDER_BUSY';
+    }
+    if (reason) {
+      const c = await Ride.findOneAndUpdate(
+        { _id: ride._id, status: 'SCHEDULED' },
+        { $set: { status: 'CANCELLED', cancelledBy: 'SYSTEM', cancelReason: reason, cancelledAt: now } },
+        { new: true }
+      );
+      if (c) {
+        emitToUser(c.riderId, 'ride_status', await riderView(c));
+        sendPush(rider, {
+          title: 'Scheduled ride cancelled • নির্ধারিত রাইড বাতিল',
+          body: reason === 'RIDER_BUSY' ? 'You were on another trip at that time.' : 'Please clear your pending dues and book again.',
+          data: { type: 'RIDE_CANCELLED', rideId: c._id.toString() },
+        });
+      }
+      continue;
+    }
+    const live = await Ride.findOneAndUpdate(
+      { _id: ride._id, status: 'SCHEDULED' },
+      { $set: { status: 'BIDDING', dispatchedAt: now, searchExpiresAt: new Date(now.getTime() + SCHEDULED_SEARCH_SEC * 1000) } },
+      { new: true }
+    );
+    if (!live) continue;
+    const alerted = await dispatch.dispatchRide(live, rider);
+    emitToUser(live.riderId, 'scheduled_ride_started', { ride: await riderView(live), driversAlerted: alerted });
+    sendPush(rider, {
+      title: live.serviceType === 'PARCEL' ? 'Finding a parcel rider • পার্সেল' : 'Finding your scheduled ride • রাইড খোঁজা হচ্ছে',
+      body: `${live.pickupLandmark.name} → ${live.dropLandmark.name}`,
+      data: { type: 'SCHEDULED_STARTED', rideId: live._id.toString() },
+    });
+  }
+}
+
+/** Retry dispatch for live searches so drivers who come online later still see them. */
+async function redispatchOpenSearches() {
+  const open = await Ride.find({ status: 'BIDDING', searchExpiresAt: { $gt: new Date() }, dispatchedAt: { $ne: null } }).limit(50);
+  for (const ride of open) {
+    const rider = await User.findById(ride.riderId).select('name rating');
+    await dispatch.dispatchRide(ride, rider).catch(() => 0);
+  }
+}
+
+module.exports = {
+  scheduledRidesFor,
+  dispatchDueScheduled,
+  redispatchOpenSearches,
+  updateRiderLocation,
+  riderView,
+  driverView,
+  activeRideFor,
+  createRide,
+  boostRide,
+  counterBid,
+  acceptRide,
+  declineBid,
+  ignoreRide,
+  markArrived,
+  startTrip,
+  completeRide,
+  cancelRide,
+  rateDriver,
+  expireStaleSearches,
+  minAllowedOffer,
+};

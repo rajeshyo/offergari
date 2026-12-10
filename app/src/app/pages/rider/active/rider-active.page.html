@@ -1,0 +1,114 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <div class="bar center-title">
+      <b>{{ 'active.title' | t }}</b>
+    </div>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (ride(); as r) {
+    <div class="page">
+      <!-- Start PIN -->
+      @if (r.status !== 'IN_PROGRESS' && r.startPin) {
+        <div class="pin">
+          <small>{{ 'active.pinLabel' | t }}</small>
+          <div class="digits">
+            @for (d of (r.startPin + '').split(''); track $index) {
+              <span>{{ d }}</span>
+            }
+          </div>
+          <small>{{ 'active.pinHint' | t }}</small>
+        </div>
+      } @else if (r.status === 'IN_PROGRESS') {
+        <div class="onride">🛣️ {{ 'active.onTrip' | t }} — {{ i18n.lm(r.dropLandmark) }}</div>
+      }
+
+      <!-- Progress -->
+      <div class="tracker">
+        @for (s of steps; track s; let i = $index) {
+          <div class="step" [class.done]="i <= stepIndex()" [class.now]="i === stepIndex()">
+            <div class="dot">
+              @if (i < stepIndex()) {
+                <ion-icon name="checkmark-circle"></ion-icon>
+              } @else {
+                {{ i + 1 }}
+              }
+            </div>
+            <span>{{ 'active.step' + i | t }}</span>
+          </div>
+          @if (i < steps.length - 1) {
+            <div class="bar-line" [class.done]="i < stepIndex()"></div>
+          }
+        }
+      </div>
+      @if (r.status === 'ACCEPTED' && driverKm() !== null) {
+        <div class="eta">🛵 {{ 'active.driverAway' | t: { km: driverKm() } }}</div>
+      }
+
+      <!-- Driver -->
+      @if (r.driver; as d) {
+        <div class="driver">
+          <div class="avatar">
+            @if (d.photoUrl) {
+              <img [src]="d.photoUrl" alt="" />
+            } @else {
+              {{ initials(d.name) }}
+            }
+          </div>
+          <div class="who">
+            <b>{{ d.name }}</b>
+            <span class="muted"><ion-icon name="star" class="star"></ion-icon> {{ d.rating | number: '1.1-1' }}</span>
+            <span class="plate">{{ vehicleMeta(r.vehicleType).emoji }} {{ d.vehicleNumber }}</span>
+          </div>
+          <div class="fare">
+            <small>🔒 {{ 'active.locked' | t }}</small>
+            <b>₹{{ r.finalAgreedFare }}</b>
+            <small>{{ (r.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</small>
+          </div>
+        </div>
+
+        <div class="quick">
+          <button (click)="call()"><ion-icon name="call-outline"></ion-icon>{{ 'active.call' | t }}</button>
+          <button (click)="whatsapp()" class="wa"><ion-icon name="logo-whatsapp"></ion-icon>WhatsApp</button>
+          <button (click)="sos()" class="sos"><ion-icon name="shield-outline"></ion-icon>SOS</button>
+        </div>
+
+        @if (canCancel()) {
+          <div class="live-share" [class.off]="!sharing()">
+            <span class="dot"></span>
+            {{ (sharing() ? 'active.sharingLive' : 'active.locOff') | t }}
+          </div>
+        }
+      }
+
+      <!-- Route -->
+      <div class="route">
+        <div><span class="g">●</span> {{ i18n.lm(r.pickupLandmark) }}</div>
+        @if (r.landmarkNote) {
+          <div class="note">📝 {{ r.landmarkNote }}</div>
+        }
+        <div><span class="r">■</span> {{ i18n.lm(r.dropLandmark) }}</div>
+        <div class="muted small">{{ r.distanceKm }} km • {{ i18n.vehicle(r.vehicleType) }}</div>
+        @if (r.vehicleType === 'TOTO_SHARING') {
+          <div class="share-note">🪑 {{ 'share.note' | t }}</div>
+        }
+      </div>
+
+      <div class="actions">
+        @if (r.status === 'IN_PROGRESS') {
+          <ion-button expand="block" class="cta" (click)="complete()" [disabled]="busy()">
+            @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { {{ 'active.complete' | t }} }
+          </ion-button>
+        }
+        @if (canCancel()) {
+          <ion-button expand="block" fill="clear" color="danger" (click)="cancel()" [disabled]="busy()">
+            {{ 'active.cancel' | t }}
+          </ion-button>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="loading"><ion-spinner name="crescent"></ion-spinner></div>
+  }
+</ion-content>

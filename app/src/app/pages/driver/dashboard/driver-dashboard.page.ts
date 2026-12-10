@@ -1,0 +1,326 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import {
+  ActionSheetController,
+  IonButton,
+  IonContent,
+  IonHeader,
+  IonIcon,
+  IonRefresher,
+  IonRefresherContent,
+  IonSelect,
+  IonSelectOption,
+  IonSpinner,
+  IonToggle,
+  IonToolbar,
+  ModalController,
+} from '@ionic/angular/standalone';
+import { AddPlaceComponent } from '../../../shared/add-place.component';
+import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
+import { addIcons } from 'ionicons';
+import {
+  documentTextOutline,
+  locationOutline,
+  shieldCheckmarkOutline,
+  cashOutline,
+  logOutOutline,
+  logoWhatsapp,
+  menuOutline,
+  navigateOutline,
+  personCircleOutline,
+  star,
+  timeOutline,
+  walletOutline,
+} from 'ionicons/icons';
+import { Subscription } from 'rxjs';
+import { ApiService } from '../../../core/api.service';
+import { AuthService } from '../../../core/auth.service';
+import { ConfigService } from '../../../core/config.service';
+import { DriverPresenceService } from '../../../core/driver-presence.service';
+import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { Ride, TotoRoute, User, VehicleChangeRequest, VerificationInfo } from '../../../core/models';
+import { RideAlertService } from '../../../core/ride-alert.service';
+import { SessionStore } from '../../../core/session.store';
+import { SocketService } from '../../../core/socket.service';
+import { UiService } from '../../../core/ui.service';
+import { openExternal, whatsappLink } from '../../../core/util';
+import { vehicleMeta } from '../../../core/vehicles';
+import { LangToggleComponent } from '../../../shared/lang-toggle.component';
+import { LogoComponent } from '../../../shared/logo.component';
+import { DocUploaderComponent } from '../../../shared/doc-uploader.component';
+import { UpiQrComponent } from '../../../shared/upi-qr.component';
+
+interface Dashboard {
+  user: User;
+  today: { rides: number; earnings: number };
+  rating: number;
+  totalRides: number;
+  pass: {
+    expiry: string | null;
+    active: boolean;
+    hoursLeft: number;
+    daysLeft: number;
+    pendingRequest: { plan: string; amount: number; utr: string; createdAt: string } | null;
+    plans: Record<'DAY' | 'WEEK', { price: number; days: number; label: string }>;
+    companyUpiId: string;
+    companyUpiName: string;
+  };
+  route: { _id: string; routeName: string; bnRouteName?: string } | null;
+  penaltiesOwed: { _id: string; name: string; phone: string; pendingPenalty: number; penaltyPaidClaimedAt?: string }[];
+  verification: VerificationInfo;
+  vehicleChange: VehicleChangeRequest | null;
+}
+
+@Component({
+  selector: 'app-driver-dashboard',
+  standalone: true,
+  imports: [
+    VehicleIconComponent,
+    FormsModule,
+    DecimalPipe,
+    DatePipe,
+    IonHeader,
+    IonToolbar,
+    IonContent,
+    IonButton,
+    IonIcon,
+    IonToggle,
+    IonSelect,
+    IonSelectOption,
+    IonSpinner,
+    IonRefresher,
+    IonRefresherContent,
+    TranslatePipe,
+    LogoComponent,
+    LangToggleComponent,
+    DocUploaderComponent,
+  ],
+  templateUrl: './driver-dashboard.page.html',
+  styleUrls: ['./driver-dashboard.page.scss'],
+})
+export class DriverDashboardPage implements OnInit, OnDestroy {
+  private api = inject(ApiService);
+  private router = inject(Router);
+  private socket = inject(SocketService);
+  private actions = inject(ActionSheetController);
+  private modalCtrl = inject(ModalController);
+  private ui = inject(UiService);
+  private auth = inject(AuthService);
+  private config = inject(ConfigService);
+  private alerts = inject(RideAlertService);
+  presence = inject(DriverPresenceService);
+  session = inject(SessionStore);
+  i18n = inject(I18nService);
+
+  readonly vehicleMeta = vehicleMeta;
+
+  data = signal<Dashboard | null>(null);
+  routes = signal<TotoRoute[]>([]);
+  toggling = signal(false);
+
+  user = computed(() => this.data()?.user ?? this.session.user());
+  isToto = computed(() => this.user()?.vehicleType === 'TOTO_SHARING');
+
+  private subs = new Subscription();
+
+  constructor() {
+    addIcons({ menuOutline, logOutOutline, logoWhatsapp, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+  }
+
+  ngOnInit() {
+    this.alerts.start();
+    this.presence.restore();
+    this.subs.add(
+      this.socket.on<{ riderName: string; amount: number }>('penalty_paid_claim').subscribe((e) => {
+        void this.ui.toast(this.i18n.t('dash.penaltyClaim', { name: e.riderName, amount: e.amount }), 'warning', 5000);
+        void this.load();
+      })
+    );
+    // Admin approved / rejected documents, or approved a vehicle change.
+    this.subs.add(
+      this.socket.on<{ status: string }>('verification_changed').subscribe((e) => {
+        if (e.status === 'APPROVED') void this.ui.toast(this.i18n.t('verify.APPROVED'), 'success', 4000);
+        void this.load();
+      })
+    );
+    this.subs.add(this.socket.on('vehicle_changed').subscribe(() => void this.load()));
+  }
+
+  /** Documents re-uploaded: refresh the card and my verification status. */
+  onDocsUpdated(info: VerificationInfo) {
+    const d = this.data();
+    if (!d) return;
+    this.data.set({ ...d, verification: info, user: { ...d.user, verificationStatus: info.status } });
+  }
+
+  openProfile() {
+    void this.router.navigateByUrl('/driver/profile');
+  }
+
+  ngOnDestroy() {
+    this.subs.unsubscribe();
+  }
+
+  async ionViewWillEnter() {
+    this.alerts.setOnTrip(false);
+    // Resume an active trip.
+    try {
+      const { ride } = await this.api.get<{ ride: Ride | null }>('/api/rides/current');
+      if (ride) {
+        this.alerts.setOnTrip(true);
+        await this.router.navigateByUrl(`/driver/trip/${ride._id}`, { state: { ride } });
+        return;
+      }
+    } catch {
+      /* offline */
+    }
+    await this.load();
+    if (this.isToto() && !this.routes().length) void this.loadRoutes();
+    void this.alerts.fetchOpen();
+  }
+
+  async load(ev?: CustomEvent) {
+    try {
+      const d = await this.api.get<Dashboard>('/api/drivers/dashboard');
+      this.data.set(d);
+      await this.session.setUser(d.user);
+      this.presence.online.set(!!d.user.isOnline);
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      (ev?.target as HTMLIonRefresherElement | undefined)?.complete();
+    }
+  }
+
+  async loadRoutes() {
+    const { items } = await this.api.get<{ items: TotoRoute[] }>('/api/routes');
+    this.routes.set(items);
+  }
+
+  async toggleOnline(want: boolean) {
+    if (this.toggling()) return;
+    this.toggling.set(true);
+    try {
+      if (want) {
+        if (this.isToto() && !this.user()?.assignedRouteId) throw new Error(this.i18n.t('dash.pickRouteFirst'));
+        await this.presence.goOnline();
+        await this.ui.toast(this.i18n.t('dash.nowOnline'), 'success');
+        void this.alerts.fetchOpen();
+      } else {
+        await this.presence.goOffline();
+      }
+    } catch (e: any) {
+      this.presence.online.set(!want);
+      if (e?.code === 'PASS_EXPIRED') void this.recharge();
+      else await this.ui.error(e);
+    } finally {
+      this.toggling.set(false);
+    }
+  }
+
+  async setRoute(routeId: string) {
+    try {
+      const { user } = await this.api.put<{ user: User }>('/api/drivers/route', { routeId });
+      await this.session.setUser(user);
+      await this.load();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  routeName(r: { routeName: string; bnRouteName?: string }) {
+    return this.i18n.lang() === 'bn' && r.bnRouteName ? r.bnRouteName : r.routeName;
+  }
+
+  /** Pass recharge: pay company UPI, then submit the UTR for admin approval. */
+  async recharge() {
+    const d = this.data();
+    const plans = d?.pass.plans ?? this.config.config().passPlans;
+    const upi = d?.pass.companyUpiId ?? this.config.config().companyUpiId;
+    const name = d?.pass.companyUpiName ?? this.config.config().companyUpiName;
+    let chosen: 'DAY' | 'WEEK' | null = null;
+    const sheet = await this.actions.create({
+      header: this.i18n.t('dash.choosePass'),
+      buttons: [
+        { text: `${this.i18n.t('dash.dayPass')} — ₹${plans.DAY.price}`, handler: () => void (chosen = 'DAY') },
+        { text: `${this.i18n.t('dash.weekPass')} — ₹${plans.WEEK.price}`, handler: () => void (chosen = 'WEEK') },
+        { text: this.i18n.t('common.cancel'), role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+    await sheet.onDidDismiss();
+    if (!chosen) return;
+    const plan = plans[chosen as 'DAY' | 'WEEK'];
+    // Pay the company UPI (app button, QR or copy ID), then enter the UTR on the same sheet.
+    const m = await this.modalCtrl.create({
+      component: UpiQrComponent,
+      componentProps: {
+        upiId: upi,
+        payeeName: name,
+        amount: plan.price,
+        note: `OfferGari ${chosen} pass ${this.user()?.phone ?? ''}`,
+        title: this.i18n.t('upi.rechargeTitle', { plan: chosen === 'DAY' ? this.i18n.t('dash.dayPass') : this.i18n.t('dash.weekPass') }),
+        mode: 'pay',
+        askUtr: true,
+      },
+    });
+    await m.present();
+    const { data } = await m.onDidDismiss<{ done: boolean; utr?: string }>();
+    const utr = data?.utr;
+    if (!utr) return;
+    try {
+      await this.api.post('/api/drivers/pass-requests', { plan: chosen, utr });
+      await this.ui.toast(this.i18n.t('dash.utrSent'), 'success', 4000);
+      await this.load();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  async confirmPenalty(riderId: string, name: string, amount: number) {
+    const ok = await this.ui.confirm(this.i18n.t('dash.confirmFeeTitle'), this.i18n.t('dash.confirmFeeMsg', { name, amount }));
+    if (!ok) return;
+    try {
+      await this.api.post(`/api/drivers/penalties/${riderId}/confirm`);
+      await this.load();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  async menu() {
+    const sheet = await this.actions.create({
+      header: `${this.user()?.name} • ${this.user()?.vehicleNumber}`,
+      buttons: [
+        { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => this.openProfile() },
+        { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
+        { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
+        { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        {
+          text: this.i18n.t('menu.support'),
+          icon: 'logo-whatsapp',
+          handler: () => openExternal(whatsappLink(this.config.config().supportWhatsApp, 'Hi OfferGari support (Driver)')),
+        },
+        { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.logout() },
+        { text: this.i18n.t('common.close'), role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+  }
+
+  /** Driver stands at a spot missing from the list: suggest it with the current GPS. */
+  async addPlace(initialName = '') {
+    const m = await this.modalCtrl.create({
+      component: AddPlaceComponent,
+      componentProps: { autoGps: true, fromDriver: true, initialName },
+    });
+    await m.present();
+  }
+
+  private async logout() {
+    this.alerts.stop();
+    await this.auth.logout();
+  }
+}

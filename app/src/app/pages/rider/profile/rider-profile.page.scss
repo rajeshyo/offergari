@@ -1,0 +1,65 @@
+.bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: #fff; }
+.bar b { flex: 1; text-align: center; font-size: 17px; }
+.spacer { width: 40px; }
+.icon-btn { width: 40px; height: 40px; border-radius: 12px; background: #1f2937; color: #fff; font-size: 22px; display: grid; place-items: center; }
+
+.page { padding: 8px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+.center { display: flex; justify-content: center; padding: 60px; }
+.muted { color: #9ca3af; font-size: 12px; line-height: 1.4; }
+
+.hero { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.avatar {
+  width: 104px; height: 104px; border-radius: 50%; background: #1f2937; border: 3px solid #facc15;
+  display: grid; place-items: center; overflow: hidden; color: #facc15; font-size: 36px; font-weight: 900;
+  img { width: 100%; height: 100%; object-fit: cover; }
+}
+.hero-name { color: #fff; font-size: 20px; }
+.hero-stats { display: flex; gap: 12px; color: #d1d5db; font-size: 13px; flex-wrap: wrap; justify-content: center;
+  ion-icon { color: #facc15; vertical-align: -2px; }
+  .ok { color: #4ade80; font-weight: 700; }
+}
+.photo-btns { display: flex; gap: 8px;
+  button { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 12px; background: #1f2937; color: #fff; font-weight: 700; font-size: 13px; border: 1px solid #374151; }
+}
+
+.card { background: #1f2937; border: 1px solid #374151; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.card-title { color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; ion-icon { color: #facc15; } }
+
+.field { display: flex; flex-direction: column; gap: 6px;
+  > span { font-size: 13px; font-weight: 700; color: #d1d5db; }
+  ion-input { --background: #111827; --padding-start: 12px; border: 1px solid #374151; border-radius: 12px; color: #fff; }
+}
+
+.ro { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #111827;
+  span { color: #9ca3af; font-size: 13px; }
+  b { color: #fff; font-size: 14px; text-align: right; }
+}
+.plate { background: #fff; color: #111827; padding: 2px 8px; border-radius: 6px; font-weight: 900; letter-spacing: 1px; font-size: 13px; }
+
+.vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vbtn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 12px; background: #111827; color: #d1d5db; border: 1px solid #374151; font-size: 12px; font-weight: 700;
+  .emoji { font-size: 22px; }
+  &.on { border-color: #facc15; color: #facc15; background: rgba(250, 204, 21, 0.08); }
+}
+
+.rc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rc-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #374151; }
+.small-btn { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: #374151; color: #fff; font-size: 13px; font-weight: 700; }
+
+.req { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #111827; border: 1px solid #374151; color: #fff; font-size: 14px;
+  &.PENDING { border-color: rgba(250, 204, 21, 0.5); b { color: #facc15; } }
+  &.APPROVED { border-color: rgba(34, 197, 94, 0.5); b { color: #4ade80; } }
+  &.REJECTED { border-color: rgba(239, 68, 68, 0.5); b { color: #f87171; } small { color: #fca5a5; } }
+}
+.ro b.plate { color: #111827; }
+
+.links { display: flex; flex-direction: column; gap: 0; padding: 4px 0; }
+.links button { display: flex; align-items: center; gap: 12px; padding: 14px; background: none; color: #fff; font-weight: 700;
+  font-size: 15px; border-bottom: 1px solid #374151; text-align: left;
+  &:last-child { border-bottom: none; }
+  ion-icon:first-child { color: #facc15; font-size: 20px; }
+  span { flex: 1; }
+  ion-icon:last-child { color: #6b7280; }
+}
+.save { --border-radius: 14px; font-weight: 800; }
+.ro { display: flex; justify-content: space-between; color: #9ca3af; font-size: 14px; b { color: #fff; } }

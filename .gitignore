@@ -1,0 +1,21 @@
+node_modules/
+.env
+dist/
+www/
+.angular/
+app/android/app/google-services.json
+server/serviceAccountKey.json
+*.log
+
+# builds / local artifacts
+*.apk
+*.aab
+app/android/app/build/
+app/android/build/
+app/android/.gradle/
+app/android/app/src/main/assets/public/
+app/android/capacitor-cordova-android-plugins/
+app/android/local.properties
+.netlify/
+.env.*
+!.env.example

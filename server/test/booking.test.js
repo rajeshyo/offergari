@@ -1,0 +1,211 @@
+/**
+ * Single-device login, scheduled rides, parcel (bike) booking and place requests.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('http');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-secret';
+process.env.FIREBASE_SERVICE_ACCOUNT_PATH = '';
+
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
+const { io: connect } = require('socket.io-client');
+
+let mongod, server, base, Models;
+
+const api = async (method, path, body, token) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+const sock = (token) =>
+  new Promise((resolve, reject) => {
+    const s = connect(base, { auth: { token }, transports: ['websocket'], forceNew: true });
+    s.once('connect', () => resolve(s));
+    s.once('connect_error', reject);
+  });
+const emit = (s, ev, payload) => new Promise((resolve) => s.emit(ev, payload, resolve));
+const once = (s, ev, ms = 3000) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout waiting for ${ev}`)), ms);
+    s.once(ev, (d) => {
+      clearTimeout(t);
+      resolve(d);
+    });
+  });
+
+test.before(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  Models = require('../src/models');
+  await Promise.all(Object.values(Models).map((m) => m.init()));
+  const { createApp, corsOrigin } = require('../src/app');
+  const { initSockets } = require('../src/sockets');
+  server = http.createServer(createApp());
+  initSockets(server, corsOrigin);
+  await new Promise((r) => server.listen(0, r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.after(async () => {
+  require('../src/sockets/io').getIO()?.close();
+  server?.close();
+  await mongoose.disconnect();
+  await mongod?.stop();
+});
+
+async function readyDriver(phone, vehicleType) {
+  const r = await api('POST', '/api/auth/register', {
+    name: 'Driver ' + phone.slice(-2),
+    phone,
+    password: 'secret1',
+    role: 'DRIVER',
+    vehicleType,
+    vehicleNumber: 'WB 02 AB ' + phone.slice(-4),
+    upiId: 'd' + phone.slice(-2) + '@okaxis',
+  });
+  assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+  await Models.User.updateOne(
+    { phone },
+    { $set: { isVerified: true, verificationStatus: 'APPROVED', passExpiryDate: new Date(Date.now() + 86400000) } }
+  );
+  return r.body.token;
+}
+
+test('one device per account', async (t) => {
+  await api('POST', '/api/auth/register', { name: 'Solo', phone: '9830000101', password: 'secret1' });
+  const a = await api('POST', '/api/auth/login', { phone: '9830000101', password: 'secret1' });
+  const s1 = await sock(a.body.token);
+  t.after(() => s1.close());
+  const kicked = once(s1, 'session_replaced');
+  const b = await api('POST', '/api/auth/login', { phone: '9830000101', password: 'secret1' });
+  assert.strictEqual(b.status, 200);
+  await kicked;
+
+  let r = await api('GET', '/api/auth/me', null, a.body.token);
+  assert.strictEqual(r.status, 401);
+  assert.strictEqual(r.body.code, 'SESSION_REPLACED');
+  r = await api('GET', '/api/auth/me', null, b.body.token);
+  assert.strictEqual(r.status, 200);
+  assert.ok(!('activeSessionId' in r.body.user));
+
+  // old token cannot open a socket any more
+  await assert.rejects(sock(a.body.token));
+  const s2 = await sock(b.body.token);
+  s2.close();
+});
+
+test('scheduled ride, parcel booking, place requests', async (t) => {
+  const { Landmark, Ride } = Models;
+  const axis = await Landmark.create({ zone: 'AA-I', name: 'Axis Mall Gate 1', lat: 22.5793, lng: 88.4634 });
+  const eco = await Landmark.create({ zone: 'AA-II', name: 'Eco Park Gate 1', lat: 22.603, lng: 88.4672 });
+
+  const rider = await api('POST', '/api/auth/register', { name: 'Riya', phone: '9830000201', password: 'secret1' });
+  const rtok = rider.body.token;
+  const rs = await sock(rtok);
+  t.after(() => rs.close());
+
+  const btok = await readyDriver('9830000202', 'BIKE');
+  const bs = await sock(btok);
+  t.after(() => bs.close());
+  let r = await emit(bs, 'driver_status_update', { lat: 22.58, lng: 88.464, isOnline: true });
+  assert.ok(r.ok, JSON.stringify(r));
+
+  // --- scheduling rules ---
+  const soon = new Date(Date.now() + 5 * 60000).toISOString();
+  r = await emit(rs, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'CAB', scheduledAt: soon });
+  assert.strictEqual(r.code, 'SCHEDULE_TOO_SOON');
+  const far = new Date(Date.now() + 9 * 86400000).toISOString();
+  r = await emit(rs, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'CAB', scheduledAt: far });
+  assert.strictEqual(r.code, 'SCHEDULE_TOO_FAR');
+
+  const at = new Date(Date.now() + 60 * 60000).toISOString();
+  r = await emit(rs, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'BIKE', scheduledAt: at });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.strictEqual(r.scheduled, true);
+  assert.strictEqual(r.ride.status, 'SCHEDULED');
+  const schedId = r.ride._id;
+
+  r = await api('GET', '/api/rides/scheduled', null, rtok);
+  assert.strictEqual(r.body.items.length, 1);
+  r = await api('GET', '/api/rides/current', null, rtok);
+  assert.strictEqual(r.body.ride, null, 'a scheduled booking is not the current ride');
+
+  // --- parcel: bike only, receiver required, phone hidden from the alert ---
+  r = await emit(rs, 'rider_create_bid', { serviceType: 'PARCEL', pickupLandmarkId: axis._id, dropLandmarkId: eco._id, parcel: { itemType: 'FOOD' } });
+  assert.strictEqual(r.code, 'PARCEL_RECEIVER');
+  const alert = once(bs, 'incoming_ride_alert');
+  r = await emit(rs, 'rider_create_bid', {
+    serviceType: 'PARCEL',
+    vehicleType: 'CAB',
+    pickupLandmarkId: axis._id,
+    dropLandmarkId: eco._id,
+    parcel: { itemType: 'DOCUMENTS', description: 'A4 envelope', receiverName: 'Amit', receiverPhone: '98300 00999' },
+  });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.strictEqual(r.ride.vehicleType, 'BIKE');
+  assert.strictEqual(r.ride.serviceType, 'PARCEL');
+  const a = await alert;
+  assert.strictEqual(a.serviceType, 'PARCEL');
+  assert.strictEqual(a.parcel.itemType, 'DOCUMENTS');
+  assert.ok(!a.parcel.receiverPhone, 'receiver phone hidden until accepted');
+
+  const confirmed = once(bs, 'ride_confirmed');
+  r = await emit(bs, 'accept_ride', { rideId: a.rideId });
+  assert.ok(r.ok, JSON.stringify(r));
+  const job = await confirmed;
+  assert.strictEqual(job.parcel.receiverPhone, '9830000999');
+
+  // finish the parcel so the rider is free
+  await Ride.updateOne({ _id: a.rideId }, { $set: { status: 'COMPLETED', completedAt: new Date() } });
+
+  // --- scheduled ride becomes a live search ~10 min before ---
+  await Ride.updateOne({ _id: schedId }, { $set: { scheduledAt: new Date(Date.now() + 8 * 60000) } });
+  const started = once(rs, 'scheduled_ride_started');
+  const alert2 = once(bs, 'incoming_ride_alert');
+  await require('../src/services/rideService').dispatchDueScheduled();
+  const st = await started;
+  assert.strictEqual(st.ride.status, 'BIDDING');
+  assert.ok(st.driversAlerted >= 1);
+  assert.ok((await alert2).scheduledAt);
+  r = await api('POST', `/api/rides/${schedId}/cancel`, {}, rtok);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+
+  // scheduled rides can be cancelled while still scheduled
+  r = await emit(rs, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'BIKE', scheduledAt: at });
+  r = await api('POST', `/api/rides/${r.ride._id}/cancel`, {}, rtok);
+  assert.strictEqual(r.body.ride.status, 'CANCELLED');
+  assert.strictEqual(r.body.penalty, false);
+
+  // --- place requests ---
+  r = await api('POST', '/api/places/requests', { name: 'Axis Mall', lat: 22.5794, lng: 88.4635 }, rtok);
+  assert.strictEqual(r.body.status, 'EXISTS');
+  r = await api('POST', '/api/places/requests', { name: 'Far', lat: 19.07, lng: 72.87 }, rtok);
+  assert.strictEqual(r.body.code, 'PLACE_OUTSIDE');
+  r = await api('POST', '/api/places/requests', { name: 'Shanti Apartment Gate', lat: 22.59, lng: 88.47, zone: 'AA-I' }, rtok);
+  assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+  r = await api('POST', '/api/places/requests', { name: 'Shanti Apt', lat: 22.5905, lng: 88.4703 }, btok);
+  assert.strictEqual(r.body.status, 'MERGED');
+  assert.strictEqual(r.body.request.votes, 2);
+  r = await api('GET', '/api/places/requests/mine', null, btok);
+  assert.strictEqual(r.body.items.length, 1);
+
+  const { createAdmin } = require('../src/seed/createAdmin');
+  await createAdmin({ phone: '9000000000', password: 'admin123', name: 'Admin' });
+  const admin = (await api('POST', '/api/auth/login', { phone: '9000000000', password: 'admin123', role: 'ADMIN' })).body.token;
+  r = await api('GET', '/api/admin/stats', null, admin);
+  assert.strictEqual(r.body.pendingPlaces, 1);
+  r = await api('GET', '/api/admin/place-requests', null, admin);
+  const pr = r.body.items[0];
+  const update = once(rs, 'place_request_update');
+  r = await api('POST', `/api/admin/place-requests/${pr._id}/approve`, { zone: 'AA-I' }, admin);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual((await update).status, 'APPROVED');
+  r = await api('GET', '/api/landmarks?zone=AA-I', null, rtok);
+  assert.ok(JSON.stringify(r.body).includes('Shanti Apartment Gate'));
+});

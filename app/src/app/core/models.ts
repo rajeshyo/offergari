@@ -1,0 +1,223 @@
+export type Role = 'RIDER' | 'DRIVER' | 'ADMIN';
+export type VehicleType =
+  | 'BIKE'
+  | 'E_BIKE'
+  | 'TOTO_SHARING'
+  | 'TOTO_PERSONAL'
+  | 'AUTO'
+  | 'CAB'
+  | 'TOTO_GOODS'
+  | 'MARUTI_FULL'
+  | 'MOTORVAN_FULL';
+export type RideStatus = 'SCHEDULED' | 'BIDDING' | 'ACCEPTED' | 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type PaymentMode = 'CASH' | 'UPI';
+
+export interface User {
+  _id: string;
+  name: string;
+  phone: string;
+  role: Role;
+  rating: number;
+  totalRides: number;
+  photoUrl?: string;
+  isBlocked: boolean;
+  pendingPenalty: number;
+  penaltyDriverUpi?: string;
+  // driver
+  vehicleType?: VehicleType;
+  vehicleNumber?: string;
+  upiId?: string;
+  isVerified?: boolean;
+  verificationStatus?: VerificationStatus;
+  verificationNote?: string;
+  isOnline?: boolean;
+  assignedRouteId?: string | null;
+  passExpiryDate?: string;
+  createdAt?: string;
+}
+
+export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export type DocType = 'DL' | 'RC' | 'ID' | 'VEHICLE';
+export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface DriverDocument {
+  _id: string;
+  type: DocType;
+  status: ReviewStatus;
+  note?: string;
+  size?: number;
+  updatedAt: string;
+}
+
+export interface VerificationInfo {
+  status: VerificationStatus;
+  note?: string;
+  required: DocType[];
+  documents: DriverDocument[];
+}
+
+export interface VehicleChangeRequest {
+  _id: string;
+  fromType?: VehicleType;
+  fromNumber?: string;
+  vehicleType: VehicleType;
+  vehicleNumber: string;
+  reason?: string;
+  status: ReviewStatus;
+  note?: string;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+/** A GPS fix from the rider's phone. */
+export interface GpsPoint {
+  lat: number;
+  lng: number;
+  accuracy?: number | null;
+  at: string;
+}
+
+export interface Landmark {
+  _id: string;
+  zone: string;
+  name: string;
+  bnName?: string;
+  lat: number;
+  lng: number;
+  isPopular?: boolean;
+  distanceKm?: number;
+}
+
+export interface FareEstimate {
+  vehicleType: VehicleType;
+  distanceKm: number;
+  recommendedFare: number;
+  minOffer: number;
+  isNightSurge: boolean;
+  capacity: string;
+}
+
+export interface DriverCard {
+  _id: string;
+  name: string;
+  phone?: string;
+  rating: number;
+  totalRides?: number;
+  vehicleType: VehicleType;
+  vehicleNumber: string;
+  upiId?: string;
+  photoUrl?: string;
+  distanceToPickupKm?: number;
+}
+
+export interface RiderCard {
+  _id: string;
+  name: string;
+  phone: string;
+  rating: number;
+  photoUrl?: string;
+}
+
+export type ServiceType = 'RIDE' | 'PARCEL';
+export type ParcelItem = 'DOCUMENTS' | 'FOOD' | 'CLOTHES' | 'ELECTRONICS' | 'MEDICINE' | 'OTHER';
+export interface ParcelInfo {
+  itemType: ParcelItem;
+  description?: string;
+  receiverName?: string; // rider + assigned driver only
+  receiverPhone?: string; // rider + assigned driver only
+}
+
+export interface Ride {
+  _id: string;
+  status: RideStatus;
+  vehicleType: VehicleType;
+  pickupLandmark: Landmark;
+  dropLandmark: Landmark;
+  landmarkNote?: string;
+  pickupGps?: GpsPoint | null;
+  riderLive?: GpsPoint | null;
+  distanceKm: number;
+  recommendedFare: number;
+  offeredFare: number;
+  finalAgreedFare?: number;
+  paymentMode: PaymentMode;
+  isNightSurge: boolean;
+  searchExpiresAt?: string;
+  acceptedAt?: string;
+  startedAt?: string;
+  completedAt?: string;
+  cancelledBy?: Role | 'SYSTEM' | null;
+  cancelReason?: string;
+  penaltyApplied?: boolean;
+  startPin?: number | null; // rider only
+  driver?: DriverCard | null;
+  rider?: RiderCard | null; // driver only
+  bids?: CounterBid[];
+  createdAt: string;
+  serviceType?: ServiceType;
+  parcel?: ParcelInfo | null;
+  scheduledAt?: string | null;
+  dispatchedAt?: string | null;
+}
+
+/** A driver's counter offer as received by the rider. */
+export interface CounterBid {
+  rideId: string;
+  driverId: string;
+  driver: DriverCard;
+  amount: number;
+  distanceToPickupKm: number | null;
+  expiresAt: string;
+}
+
+/** Incoming request card shown to drivers. */
+export interface RideAlert {
+  rideId: string;
+  vehicleType: VehicleType;
+  pickup: Landmark;
+  drop: Landmark;
+  landmarkNote?: string;
+  hasExactPickup?: boolean;
+  distanceKm: number;
+  offeredFare: number;
+  recommendedFare: number;
+  paymentMode: PaymentMode;
+  isNightSurge: boolean;
+  distanceToPickupKm: number | null;
+  riderName: string;
+  riderRating: number;
+  alertExpiresAt: string;
+  searchExpiresAt?: string;
+  serviceType?: ServiceType;
+  parcel?: ParcelInfo | null;
+  scheduledAt?: string | null;
+}
+
+export interface TotoRoute {
+  _id: string;
+  routeName: string;
+  bnRouteName?: string;
+  orderedLandmarks: Landmark[];
+}
+
+export interface AppConfig {
+  supportWhatsApp: string;
+  companyUpiId: string;
+  companyUpiName: string;
+  passPlans: Record<'DAY' | 'WEEK', { price: number; days: number; label: string }>;
+  bidFloorRatio: number;
+  lateCancelMinutes: number;
+  lateCancelPenalty: number;
+  searchWindowSec: number;
+  counterBidSec: number;
+  driverAlertSec: number;
+}
+
+/** Socket ack shape. */
+export interface Ack<T = unknown> {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  [k: string]: unknown;
+  data?: T;
+}

@@ -1,0 +1,129 @@
+zone,name,bnName,lat,lng,isPopular
+Newtown Action Area I,Axis Mall Gate 1,অ্যাক্সিস মল গেট ১,22.5793,88.4634,true
+Newtown Action Area I,City Centre 2 Main Gate,সিটি সেন্টার ২ মেইন গেট,22.6217,88.4502,true
+Newtown Action Area I,Narkelbagan More,নারকেলবাগান মোড়,22.5779,88.4719,true
+Newtown Action Area I,Biswa Bangla Convention Centre,বিশ্ব বাংলা কনভেনশন সেন্টার,22.5802,88.4703,false
+Newtown Action Area I,Novotel Hotel Gate,নোভোটেল হোটেল গেট,22.5800,88.4600,false
+Newtown Action Area I,DLF IT Park 1 Gate,ডিএলএফ আইটি পার্ক ১ গেট,22.5847,88.4728,false
+Newtown Action Area I,Ecospace Business Park Gate,ইকোস্পেস বিজনেস পার্ক গেট,22.5909,88.4677,true
+Newtown Action Area I,Rosedale Garden Gate,রোজডেল গার্ডেন গেট,22.5828,88.4770,false
+Newtown Action Area I,Akankha More,আকাঙ্খা মোড়,22.5867,88.4760,true
+Newtown Action Area I,Westin Hotel Gate,ওয়েস্টিন হোটেল গেট,22.5806,88.4664,false
+Newtown Action Area I,Uniworld City Gate,ইউনিওয়ার্ল্ড সিটি গেট,22.5764,88.4789,false
+Newtown Action Area I,Biswa Bangla Gate,বিশ্ব বাংলা গেট,22.5891,88.4727,true
+Newtown Action Area I,Newtown Coffee House,নিউটাউন কফি হাউস,22.5878,88.4747,false
+Newtown Action Area II,Eco Park Gate 1,ইকো পার্ক গেট ১,22.6030,88.4672,true
+Newtown Action Area II,Eco Park Gate 4,ইকো পার্ক গেট ৪,22.6085,88.4720,false
+Newtown Action Area II,Mother's Wax Museum,মাদার্স ওয়াক্স মিউজিয়াম,22.6055,88.4682,false
+Newtown Action Area II,Snehodiya Bus Stop,স্নেহদিয়া বাস স্টপ,22.5975,88.4810,false
+Newtown Action Area II,DLF IT Park 2 Gate,ডিএলএফ আইটি পার্ক ২ গেট,22.5944,88.4838,false
+Newtown Action Area II,Tata Medical Center,টাটা মেডিকেল সেন্টার,22.5761,88.4815,true
+Newtown Action Area II,Unitech Gateway Gate,ইউনিটেক গেটওয়ে গেট,22.5755,88.4752,false
+Newtown Action Area II,Kolkata Gate,কলকাতা গেট,22.5991,88.4643,false
+Newtown Action Area III,Shapoorji Pallonji Sukhobrishti Gate 1,সুখবৃষ্টি গেট ১,22.5689,88.5019,true
+Newtown Action Area III,Action Area III Bus Stand,অ্যাকশন এরিয়া ৩ বাস স্ট্যান্ড,22.5762,88.4950,false
+Newtown Action Area III,Rajarhat Chowmatha,রাজারহাট চৌমাথা,22.6198,88.4919,true
+Newtown Action Area III,Amity University Gate,অ্যামিটি ইউনিভার্সিটি গেট,22.5806,88.5048,false
+Newtown CBD,Tata Centre Gitanjali Park,টাটা সেন্টার গীতাঞ্জলি পার্ক,22.5795,88.4870,false
+Newtown CBD,Candor TechSpace Gate,ক্যান্ডর টেকস্পেস গেট,22.5833,88.4890,false
+Ghuni,Ghuni More,ঘুনি মোড়,22.6155,88.4689,true
+Ghuni,Ghuni Bus Stop,ঘুনি বাস স্টপ,22.6127,88.4712,false
+Chinar Park,Chinar Park Crossing,চিনার পার্ক ক্রসিং,22.6236,88.4505,true
+Chinar Park,Hatiara Bus Stop,হাতিয়ারা বাস স্টপ,22.6140,88.4560,false
+Chinar Park,Haldiram VIP Road,হলদিরাম ভিআইপি রোড,22.6268,88.4399,false
+Salt Lake,Karunamoyee Bus Stand,করুণাময়ী বাস স্ট্যান্ড,22.5859,88.4218,true
+Salt Lake,City Centre 1 Gate,সিটি সেন্টার ১ গেট,22.5885,88.4083,false
+Salt Lake,Sector V Wipro More,সেক্টর ফাইভ উইপ্রো মোড়,22.5726,88.4337,true
+Salt Lake,College More Sector V,কলেজ মোড় সেক্টর ফাইভ,22.5761,88.4294,false
+Salt Lake,Nalban Boating Complex,নলবন বোটিং কমপ্লেক্স,22.5684,88.4437,false
+Baguiati,Baguiati Bus Stop,বাগুইআটি বাস স্টপ,22.6140,88.4300,true
+Baguiati,Kestopur Bus Stop,কেষ্টপুর বাস স্টপ,22.6002,88.4297,false
+Baguiati,Teghoria More,তেঘরিয়া মোড়,22.6236,88.4345,false
+Airport,Kolkata Airport Gate 1,কলকাতা এয়ারপোর্ট গেট ১,22.6420,88.4381,true
+Airport,Kaikhali More,কৈখালি মোড়,22.6302,88.4363,false
+Central Kolkata,Esplanade (Dharmatala),ধর্মতলা (এসপ্ল্যানেড),22.5645,88.3510,true
+Central Kolkata,Park Street Metro,পার্ক স্ট্রিট মেট্রো,22.5546,88.3510,true
+Central Kolkata,New Market,নিউ মার্কেট,22.5600,88.3520,true
+Central Kolkata,BBD Bag (Dalhousie),বিবাদী বাগ (ডালহৌসি),22.5726,88.3494,false
+Central Kolkata,Victoria Memorial,ভিক্টোরিয়া মেমোরিয়াল,22.5448,88.3426,true
+Central Kolkata,Eden Gardens,ইডেন গার্ডেন্স,22.5646,88.3433,false
+Central Kolkata,Burrabazar,বড়বাজার,22.5800,88.3550,false
+Central Kolkata,College Street,কলেজ স্ট্রিট,22.5745,88.3633,false
+Central Kolkata,Chandni Chowk Metro,চাঁদনি চক মেট্রো,22.5660,88.3536,false
+Central Kolkata,Moulali More,মৌলালি মোড়,22.5627,88.3660,false
+Central Kolkata,Rabindra Sadan,রবীন্দ্র সদন,22.5410,88.3470,false
+Central Kolkata,Exide More,এক্সাইড মোড়,22.5394,88.3487,false
+Central Kolkata,Camac Street,ক্যামাক স্ট্রিট,22.5463,88.3530,false
+Central Kolkata,Quest Mall,কোয়েস্ট মল,22.5390,88.3654,true
+Central Kolkata,Park Circus Seven Point,পার্ক সার্কাস সেভেন পয়েন্ট,22.5385,88.3695,false
+Central Kolkata,Girish Park Metro,গিরিশ পার্ক মেট্রো,22.5850,88.3640,false
+Sealdah,Sealdah Station,শিয়ালদহ স্টেশন,22.5675,88.3700,true
+Sealdah,Entally Market,এন্টালি মার্কেট,22.5560,88.3760,false
+North Kolkata,Shyambazar Five Point,শ্যামবাজার পাঁচমাথা,22.6005,88.3720,true
+North Kolkata,Sovabazar Metro,শোভাবাজার মেট্রো,22.5960,88.3640,false
+North Kolkata,Bagbazar Ghat,বাগবাজার ঘাট,22.6040,88.3660,false
+North Kolkata,Ultadanga More,উল্টোডাঙা মোড়,22.5900,88.3910,true
+North Kolkata,Belgachia Metro,বেলগাছিয়া মেট্রো,22.6070,88.3810,false
+North Kolkata,Sinthee More,সিঁথি মোড়,22.6280,88.3810,false
+North Kolkata,Baranagar Bazar,বরানগর বাজার,22.6420,88.3770,false
+North Kolkata,Dakshineswar Temple,দক্ষিণেশ্বর মন্দির,22.6547,88.3576,true
+North Kolkata,Belgharia Station,বেলঘরিয়া স্টেশন,22.6590,88.3880,false
+Dum Dum,Dum Dum Station,দমদম স্টেশন,22.6216,88.3932,true
+Dum Dum,Nagerbazar,নাগেরবাজার,22.6250,88.4180,false
+Dum Dum,Dum Dum Cantonment Station,দমদম ক্যান্টনমেন্ট স্টেশন,22.6330,88.4160,false
+Dum Dum,Birati Station,বিরাটি স্টেশন,22.6620,88.4300,false
+Lake Town,Lake Town Footbridge,লেকটাউন ফুটব্রিজ,22.6040,88.4040,true
+Lake Town,Bangur Avenue,বাঙ্গুর অ্যাভিনিউ,22.6140,88.4120,false
+Lake Town,Kalindi Bus Stop,কালিন্দী বাস স্টপ,22.6095,88.4090,false
+North 24 Parganas,Madhyamgram Chowmatha,মধ্যমগ্রাম চৌমাথা,22.6950,88.4520,false
+North 24 Parganas,Barasat Station,বারাসাত স্টেশন,22.7230,88.4810,false
+Salt Lake,Salt Lake Stadium Gate 1,সল্টলেক স্টেডিয়াম গেট ১,22.5690,88.4090,true
+Salt Lake,Baisakhi Bus Stop,বৈশাখী বাস স্টপ,22.5910,88.4090,false
+Salt Lake,Central Park (Boimela Ground),সেন্ট্রাল পার্ক (বইমেলা মাঠ),22.5870,88.4150,false
+Salt Lake,Bidhannagar Road Station,বিধাননগর রোড স্টেশন,22.5920,88.3930,false
+EM Bypass,Science City,সায়েন্স সিটি,22.5398,88.3958,true
+EM Bypass,Chingrighata Crossing,চিংড়িঘাটা ক্রসিং,22.5610,88.4060,false
+EM Bypass,Ruby Hospital More,রুবি হাসপাতাল মোড়,22.5135,88.4020,true
+EM Bypass,Acropolis Mall Kasba,অ্যাক্রোপলিস মল কসবা,22.5150,88.3930,false
+EM Bypass,Mukundapur (RN Tagore Hospital),মুকুন্দপুর (আরএন টেগোর হাসপাতাল),22.4950,88.4040,false
+EM Bypass,Peerless Hospital Panchasayar,পিয়ারলেস হাসপাতাল পঞ্চসায়র,22.4800,88.3960,false
+East Kolkata,Phoolbagan,ফুলবাগান,22.5730,88.3920,false
+East Kolkata,Beleghata CIT More,বেলেঘাটা সিআইটি মোড়,22.5640,88.3920,false
+East Kolkata,Tangra Chinatown,ট্যাংরা চায়নাটাউন,22.5530,88.3940,false
+East Kolkata,Topsia More,তপসিয়া মোড়,22.5410,88.3910,false
+South Kolkata,Gariahat More,গড়িয়াহাট মোড়,22.5180,88.3660,true
+South Kolkata,Ballygunge Phari,বালিগঞ্জ ফাঁড়ি,22.5265,88.3650,false
+South Kolkata,Ballygunge Station,বালিগঞ্জ স্টেশন,22.5280,88.3770,false
+South Kolkata,Rashbehari Crossing,রাসবিহারী মোড়,22.5180,88.3500,false
+South Kolkata,Lake Market,লেক মার্কেট,22.5170,88.3520,false
+South Kolkata,Hazra More,হাজরা মোড়,22.5260,88.3480,false
+South Kolkata,Kalighat Temple,কালীঘাট মন্দির,22.5203,88.3426,true
+South Kolkata,Rabindra Sarobar Lake,রবীন্দ্র সরোবর,22.5110,88.3600,false
+South Kolkata,South City Mall,সাউথ সিটি মল,22.5017,88.3618,true
+South Kolkata,Alipore Zoo,আলিপুর চিড়িয়াখানা,22.5370,88.3330,false
+South Kolkata,New Alipore Petrol Pump,নিউ আলিপুর পেট্রোল পাম্প,22.5080,88.3330,false
+South Kolkata,Kidderpore More,খিদিরপুর মোড়,22.5390,88.3220,false
+Jadavpur,Jadavpur 8B Bus Stand,যাদবপুর ৮বি বাস স্ট্যান্ড,22.4960,88.3710,true
+Jadavpur,Jadavpur Station,যাদবপুর স্টেশন,22.4990,88.3700,false
+Jadavpur,Santoshpur More,সন্তোষপুর মোড়,22.4980,88.3830,false
+Jadavpur,Baghajatin Station,বাঘাযতীন স্টেশন,22.4840,88.3800,false
+Tollygunge,Tollygunge Metro,টালিগঞ্জ মেট্রো,22.4990,88.3445,true
+Tollygunge,Tollygunge Phari,টালিগঞ্জ ফাঁড়ি,22.4985,88.3460,false
+Tollygunge,Bansdroni Bazar,বাঁশদ্রোণী বাজার,22.4740,88.3570,false
+Garia,Garia More,গড়িয়া মোড়,22.4650,88.3820,true
+Garia,Kavi Subhash Metro (New Garia),কবি সুভাষ মেট্রো (নিউ গড়িয়া),22.4730,88.3940,false
+Garia,Patuli Fire Brigade,পাটুলি ফায়ার ব্রিগেড,22.4760,88.3910,false
+Behala,Behala Chowrasta,বেহালা চৌরাস্তা,22.4900,88.3110,true
+Behala,Behala Tram Depot,বেহালা ট্রাম ডিপো,22.5000,88.3130,false
+Behala,Taratala More,তারাতলা মোড়,22.5100,88.3200,false
+Behala,Majerhat Station,মাঝেরহাট স্টেশন,22.5180,88.3220,false
+Behala,Thakurpukur Bazar,ঠাকুরপুকুর বাজার,22.4720,88.3050,false
+Behala,Joka IIM Gate,জোকা আইআইএম গেট,22.4480,88.3010,false
+Howrah,Howrah Station,হাওড়া স্টেশন,22.5839,88.3426,true
+Howrah,Howrah Maidan,হাওড়া ময়দান,22.5880,88.3290,false
+Howrah,Shibpur Botanical Garden,শিবপুর বোটানিক্যাল গার্ডেন,22.5580,88.2880,false
+Howrah,Santragachi Station,সাঁতরাগাছি স্টেশন,22.5830,88.2830,false
+Newtown Action Area I,Hidco Bhawan,হিডকো ভবন,22.5818,88.4631,false
+Newtown Action Area II,New Town Bus Stand (Unitech),নিউটাউন বাস স্ট্যান্ড (ইউনিটেক),22.5770,88.4790,false
+Newtown Action Area III,Mangaldeep Bus Stop,মঙ্গলদীপ বাস স্টপ,22.5730,88.4980,false
+Rajarhat,Rajarhat Bishnupur Bazar,রাজারহাট বিষ্ণুপুর বাজার,22.6330,88.5050,false

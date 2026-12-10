@@ -1,0 +1,20 @@
+# Netlify: hosts the OfferGari web app (rider + driver) from app/.
+# The API (Express + Socket.IO) cannot run on Netlify — it is deployed on Render (see render.yaml).
+[build]
+  base = "app"
+  command = "npm ci && npx ng build --configuration production"
+  publish = "www"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app: every route serves index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

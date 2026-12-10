@@ -1,0 +1,130 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { IonButton, IonContent, IonIcon, IonInput, IonSpinner } from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import { carOutline, eyeOffOutline, eyeOutline, logoWhatsapp, personOutline } from 'ionicons/icons';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { ConfigService } from '../../core/config.service';
+import { I18nService, TranslatePipe } from '../../core/i18n.service';
+import { VehicleType } from '../../core/models';
+import { UiService } from '../../core/ui.service';
+import { openExternal, whatsappLink } from '../../core/util';
+import { VEHICLES } from '../../core/vehicles';
+import { LangToggleComponent } from '../../shared/lang-toggle.component';
+import { LogoComponent } from '../../shared/logo.component';
+
+type Role = 'RIDER' | 'DRIVER';
+
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [RouterLink, FormsModule, IonContent, IonButton, IonIcon, IonInput, IonSpinner, TranslatePipe, LogoComponent, LangToggleComponent],
+  templateUrl: './login.page.html',
+  styleUrls: ['./login.page.scss'],
+})
+export class LoginPage {
+  private auth = inject(AuthService);
+  private api = inject(ApiService);
+  private router = inject(Router);
+  private ui = inject(UiService);
+  private config = inject(ConfigService);
+  i18n = inject(I18nService);
+
+  readonly vehicles = VEHICLES;
+
+  role = signal<Role>('RIDER');
+  mode = signal<'login' | 'register' | 'forgot'>('login');
+  busy = signal(false);
+  showPw = signal(false);
+
+  name = '';
+  phone = '';
+  password = '';
+  confirmPassword = '';
+  vehicleType: VehicleType | null = null;
+  vehicleNumber = '';
+  upiId = '';
+
+  isDriverSignup = computed(() => this.role() === 'DRIVER' && this.mode() === 'register');
+
+  constructor() {
+    addIcons({ personOutline, carOutline, eyeOutline, eyeOffOutline, logoWhatsapp });
+  }
+
+  /** Keep only digits, max 10. */
+  onPhone(v: string | number | null | undefined) {
+    this.phone = String(v ?? '').replace(/\D/g, '').slice(-10);
+  }
+
+  private validate(): string | null {
+    if (!/^[6-9]\d{9}$/.test(this.phone)) return this.i18n.t('login.errPhone');
+    if (this.password.length < 6) return this.i18n.t('login.errPassword');
+    if (this.mode() === 'forgot') {
+      if (this.name.trim().length < 2) return this.i18n.t('login.errName');
+      if (this.role() === 'DRIVER' && this.vehicleNumber.trim().length < 4) return this.i18n.t('login.errVehicleNo');
+      if (this.password !== this.confirmPassword) return this.i18n.t('login.errMatch');
+    }
+    if (this.mode() === 'register') {
+      if (this.name.trim().length < 2) return this.i18n.t('login.errName');
+      if (this.role() === 'DRIVER') {
+        if (!this.vehicleType) return this.i18n.t('login.errVehicle');
+        if (this.vehicleNumber.trim().length < 4) return this.i18n.t('login.errVehicleNo');
+        if (!/^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/.test(this.upiId.trim())) return this.i18n.t('login.errUpi');
+      }
+    }
+    return null;
+  }
+
+  async submit() {
+    const err = this.validate();
+    if (err) return this.ui.toast(err, 'warning');
+    this.busy.set(true);
+    try {
+      if (this.mode() === 'forgot') {
+        await this.api.post('/api/auth/forgot-password', {
+          phone: this.phone,
+          name: this.name.trim(),
+          vehicleNumber: this.role() === 'DRIVER' ? this.vehicleNumber.trim() : undefined,
+          newPassword: this.password,
+        });
+        await this.ui.info(this.i18n.t('login.forgotTitle'), this.i18n.t('login.resetDone'));
+        this.confirmPassword = '';
+        this.mode.set('login');
+        return;
+      }
+      if (this.mode() === 'login') {
+        await this.auth.login(this.phone, this.password, this.role());
+      } else {
+        await this.auth.register({
+          name: this.name.trim(),
+          phone: this.phone,
+          password: this.password,
+          role: this.role(),
+          ...(this.role() === 'DRIVER'
+            ? { vehicleType: this.vehicleType!, vehicleNumber: this.vehicleNumber.trim(), upiId: this.upiId.trim() }
+            : {}),
+        });
+        if (this.role() === 'DRIVER') await this.ui.info(this.i18n.t('login.welcomeDriver'), this.i18n.t('login.trialInfo'));
+      }
+      await this.router.navigateByUrl(this.auth.homeUrl(), { replaceUrl: true });
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  startForgot() {
+    this.password = '';
+    this.confirmPassword = '';
+    this.mode.set('forgot');
+  }
+
+  whatsappHelp() {
+    const roleLabel = this.role() === 'DRIVER' ? 'Driver' : 'Passenger';
+    const text = `Hi OfferGari, I forgot my password. Mobile: ${this.phone || '__________'} (${roleLabel}). Please reset it.`;
+    openExternal(whatsappLink(this.config.config().supportWhatsApp, text));
+  }
+}

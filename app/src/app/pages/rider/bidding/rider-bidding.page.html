@@ -1,0 +1,90 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <div class="bar">
+      <button class="icon-btn" (click)="cancel()" aria-label="Cancel"><ion-icon name="close-outline"></ion-icon></button>
+      <b>{{ 'bidding.title' | t }}</b>
+      <span style="width: 40px"></span>
+    </div>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="page">
+    @if (ride(); as r) {
+      <div class="summary">
+        <div class="route">
+          <span class="g">●</span> {{ i18n.lm(r.pickupLandmark) }}
+          <span class="arrow">→</span>
+          <span class="r">■</span> {{ i18n.lm(r.dropLandmark) }}
+        </div>
+        <div class="meta">
+          {{ vehicleMeta(r.vehicleType).emoji }} {{ i18n.vehicle(r.vehicleType) }} • {{ r.distanceKm }} km •
+          {{ (r.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}
+        </div>
+        @if (r.vehicleType === 'TOTO_SHARING') {
+          <div class="share-note">🪑 {{ 'share.note' | t }}</div>
+        }
+        <div class="fare-row">
+          <div>
+            <small>{{ 'bidding.yourOffer' | t }}</small>
+            <div class="fare">₹{{ r.offeredFare }}</div>
+          </div>
+          <ion-button class="boost" (click)="boost()" [disabled]="busy() === 'boost'">
+            <ion-icon slot="start" name="flash-outline"></ion-icon>+₹10 {{ 'bidding.boost' | t }}
+          </ion-button>
+        </div>
+        <og-countdown-bar [until]="r.searchExpiresAt" [total]="config.config().searchWindowSec" [thick]="true"></og-countdown-bar>
+      </div>
+    }
+
+    @if (!liveBids().length) {
+      <div class="radar">
+        <div class="pulse"></div>
+        <div class="pulse d2"></div>
+        <div class="core">🛺</div>
+      </div>
+      <p class="hint">{{ 'bidding.searching' | t }}</p>
+      <p class="hint small">{{ 'bidding.searchHint' | t }}</p>
+    } @else {
+      <div class="section-title">{{ 'bidding.offers' | t: { n: liveBids().length } }}</div>
+    }
+
+    <div class="bids">
+      @for (b of liveBids(); track b.driverId) {
+        <div class="bid">
+          <div class="top">
+            <div class="avatar">
+              @if (b.driver.photoUrl) {
+                <img [src]="b.driver.photoUrl" alt="" />
+              } @else {
+                {{ initials(b.driver.name) }}
+              }
+            </div>
+            <div class="who">
+              <b>{{ b.driver.name }}</b>
+              <span class="muted">
+                <ion-icon name="star" class="star"></ion-icon> {{ b.driver.rating | number: '1.1-1' }} •
+                {{ b.driver.vehicleNumber }}
+              </span>
+              @if (b.distanceToPickupKm !== null) {
+                <span class="away">{{ 'bidding.away' | t: { km: b.distanceToPickupKm } }}</span>
+              }
+            </div>
+            <div class="price">₹{{ b.amount }}</div>
+          </div>
+          <og-countdown-bar [until]="b.expiresAt" [total]="config.config().counterBidSec"></og-countdown-bar>
+          <div class="actions">
+            <ion-button fill="outline" color="light" (click)="decline(b)">{{ 'bidding.decline' | t }}</ion-button>
+            <ion-button color="success" (click)="accept(b)" [disabled]="!!busy()">
+              @if (busy() === b.driverId) {
+                <ion-spinner name="crescent"></ion-spinner>
+              } @else {
+                {{ 'bidding.accept' | t }} ₹{{ b.amount }}
+              }
+            </ion-button>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</ion-content>

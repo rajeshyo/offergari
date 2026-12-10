@@ -1,0 +1,136 @@
+<ion-content [fullscreen]="true">
+  <div class="page">
+    <div class="top">
+      <og-lang-toggle></og-lang-toggle>
+    </div>
+
+    <div class="brand">
+      <og-logo [size]="78" [stacked]="true" [tagline]="true" [animate]="true"></og-logo>
+    </div>
+
+    <!-- Role switcher -->
+    <div class="roles" role="tablist">
+      <button type="button" class="role" [class.active]="role() === 'RIDER'" (click)="role.set('RIDER')">
+        <ion-icon name="person-outline"></ion-icon>
+        <span>Passenger</span><small>যাত্রী</small>
+      </button>
+      <button type="button" class="role" [class.active]="role() === 'DRIVER'" (click)="role.set('DRIVER')">
+        <ion-icon name="car-outline"></ion-icon>
+        <span>Driver</span><small>ড্রাইভার</small>
+      </button>
+    </div>
+
+    <form class="card" (ngSubmit)="submit()">
+      @if (mode() === 'forgot') {
+        <div class="forgot-head">
+          <b>🔑 {{ 'login.forgotTitle' | t }}</b>
+          <small>{{ 'login.forgotHint' | t }}</small>
+          @if (role() === 'DRIVER') {
+            <small>{{ 'login.forgotHintDriver' | t }}</small>
+          }
+        </div>
+      } @else {
+        <div class="tabs">
+          <button type="button" [class.on]="mode() === 'login'" (click)="mode.set('login')">{{ 'login.login' | t }}</button>
+          <button type="button" [class.on]="mode() === 'register'" (click)="mode.set('register')">{{ 'login.register' | t }}</button>
+        </div>
+      }
+
+      @if (mode() === 'register' || mode() === 'forgot') {
+        <label class="field">
+          <span>{{ (mode() === 'forgot' ? 'login.regName' : 'login.name') | t }}</span>
+          <ion-input name="name" [(ngModel)]="name" autocomplete="name" [placeholder]="'login.namePh' | t"></ion-input>
+        </label>
+      }
+
+      <label class="field">
+        <span>{{ 'login.phone' | t }}</span>
+        <div class="phone">
+          <b>+91</b>
+          <ion-input
+            name="phone"
+            type="tel"
+            inputmode="numeric"
+            maxlength="10"
+            autocomplete="tel-national"
+            placeholder="98XXXXXXXX"
+            [ngModel]="phone"
+            (ngModelChange)="onPhone($event)"
+          ></ion-input>
+        </div>
+      </label>
+
+      @if (mode() === 'forgot' && role() === 'DRIVER') {
+        <label class="field">
+          <span>{{ 'login.vehicleNumber' | t }}</span>
+          <ion-input name="fvno" [(ngModel)]="vehicleNumber" placeholder="WB 02 AB 1234" autocapitalize="characters"></ion-input>
+        </label>
+      }
+
+      <label class="field">
+        <span>{{ (mode() === 'forgot' ? 'login.newPassword' : 'login.password') | t }}</span>
+        <div class="pw">
+          <ion-input
+            name="password"
+            [type]="showPw() ? 'text' : 'password'"
+            [(ngModel)]="password"
+            autocomplete="current-password"
+            placeholder="••••••"
+          ></ion-input>
+          <button type="button" class="eye" (click)="showPw.set(!showPw())" aria-label="Show password">
+            <ion-icon [name]="showPw() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+          </button>
+        </div>
+      </label>
+
+      @if (mode() === 'forgot') {
+        <label class="field">
+          <span>{{ 'login.confirmPassword' | t }}</span>
+          <ion-input name="confirm" [type]="showPw() ? 'text' : 'password'" [(ngModel)]="confirmPassword" autocomplete="new-password" placeholder="••••••"></ion-input>
+        </label>
+      }
+
+      @if (isDriverSignup()) {
+        <div class="field">
+          <span>{{ 'login.vehicleType' | t }}</span>
+          <div class="vgrid">
+            @for (v of vehicles; track v.type) {
+              <button type="button" class="vbtn" [class.on]="vehicleType === v.type" (click)="vehicleType = v.type">
+                <span class="emoji">{{ v.emoji }}</span>
+                <span>{{ i18n.lang() === 'bn' ? v.bn : v.en }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        <label class="field">
+          <span>{{ 'login.vehicleNumber' | t }}</span>
+          <ion-input name="vno" [(ngModel)]="vehicleNumber" placeholder="WB 02 AB 1234" autocapitalize="characters"></ion-input>
+        </label>
+        <label class="field">
+          <span>{{ 'login.upi' | t }}</span>
+          <ion-input name="upi" [(ngModel)]="upiId" placeholder="9830xxxxxx@ybl" autocapitalize="off"></ion-input>
+        </label>
+      }
+
+      <ion-button type="submit" expand="block" class="cta" [disabled]="busy()">
+        @if (busy()) {
+          <ion-spinner name="crescent"></ion-spinner>
+        } @else {
+          {{ (mode() === 'login' ? 'login.loginBtn' : mode() === 'forgot' ? 'login.resetBtn' : 'login.registerBtn') | t }}
+        }
+      </ion-button>
+
+      @if (mode() === 'login') {
+        <button type="button" class="forgot" (click)="startForgot()">🔑 {{ 'login.forgot' | t }}</button>
+      } @else if (mode() === 'forgot') {
+        <button type="button" class="forgot back" (click)="mode.set('login')">← {{ 'login.backToLogin' | t }}</button>
+        <button type="button" class="forgot help" (click)="whatsappHelp()">
+          <ion-icon name="logo-whatsapp"></ion-icon> {{ 'login.needHelp' | t }}
+        </button>
+      }
+    </form>
+
+    <p class="legal-links">{{ 'legal.agree' | t }} <a routerLink="/legal/terms">{{ 'menu.terms' | t }}</a> &amp; <a routerLink="/legal/privacy">{{ 'menu.privacy' | t }}</a></p>
+    <p class="foot">OfferGari • Kolkata & Newtown</p>
+  </div>
+</ion-content>

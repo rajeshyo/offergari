@@ -1,0 +1,60 @@
+/** Express application (HTTP only — Socket.IO is attached in index.js). */
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const config = require('./config');
+const { errorHandler } = require('./utils/errors');
+
+/** Native Capacitor WebView origins are always allowed alongside CORS_ORIGINS. */
+const NATIVE_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost'];
+
+function corsOrigin(origin, cb) {
+  if (!origin) return cb(null, true); // curl, server-to-server, same-origin
+  if (NATIVE_ORIGINS.includes(origin) || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
+    return cb(null, true);
+  }
+  if (config.env !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
+  return cb(null, false);
+}
+
+function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'connect-src': ["'self'", 'ws:', 'wss:'],
+          'img-src': ["'self'", 'data:', 'blob:'],
+          // TLS is terminated by the reverse proxy; don't force-upgrade on plain-http dev.
+          'upgrade-insecure-requests': null,
+        },
+      },
+    })
+  );
+  app.use(cors({ origin: corsOrigin, credentials: true }));
+  app.use(express.json({ limit: '6mb' })); // driver document photos (base64)
+  if (config.env !== 'test') app.use(morgan(config.env === 'production' ? 'combined' : 'dev'));
+
+  app.get('/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+
+  app.use('/api/auth', require('./routes/auth'));
+  app.use('/api', require('./routes/public'));
+  app.use('/api/rides', require('./routes/rides'));
+  app.use('/api/places', require('./routes/places'));
+  app.use('/api/drivers', require('./routes/drivers'));
+  app.use('/api/riders', require('./routes/riders'));
+  app.use('/api/admin', require('./routes/admin'));
+
+  // Admin panel static files (also deployable separately at admin.offergadi.in).
+  app.use('/admin', express.static(path.join(__dirname, '..', '..', 'admin')));
+
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+  app.use(errorHandler);
+  return app;
+}
+
+module.exports = { createApp, corsOrigin };

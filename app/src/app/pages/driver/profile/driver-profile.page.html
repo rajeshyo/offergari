@@ -1,0 +1,158 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <div class="bar">
+      <button class="icon-btn" (click)="back()" aria-label="Back"><ion-icon name="arrow-back-outline"></ion-icon></button>
+      <b>{{ 'profile.title' | t }}</b>
+      <span class="spacer"></span>
+    </div>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <input #photoInput type="file" accept="image/*" hidden (change)="onPhoto($event)" />
+  <input #rcInput type="file" accept="image/*" hidden (change)="onRc($event)" />
+
+  @if (user(); as u) {
+    <div class="page">
+      <!-- Photo -->
+      <div class="hero">
+        <div class="avatar">
+          @if (busy() === 'photo') {
+            <ion-spinner name="crescent"></ion-spinner>
+          } @else if (u.photoUrl) {
+            <img [src]="u.photoUrl" alt="" />
+          } @else {
+            <span>{{ initials(u.name) }}</span>
+          }
+        </div>
+        <b class="hero-name">{{ u.name }}</b>
+        <div class="hero-stats">
+          <span><ion-icon name="star"></ion-icon> {{ data()?.rating ?? u.rating | number: '1.1-1' }}</span>
+          <span>{{ data()?.totalRides ?? u.totalRides }} {{ 'profile.rides' | t }}</span>
+          @if (u.isVerified) {
+            <span class="ok">{{ 'verify.APPROVED' | t }}</span>
+          }
+        </div>
+        <div class="photo-btns">
+          <button (click)="pickPhoto(true)"><ion-icon name="camera-outline"></ion-icon> {{ 'doc.camera' | t }}</button>
+          <button (click)="pickPhoto(false)"><ion-icon name="images-outline"></ion-icon> {{ 'doc.gallery' | t }}</button>
+        </div>
+        <small class="muted">{{ (u.photoUrl ? 'profile.photoHint' : 'profile.addPhoto') | t }}</small>
+      </div>
+
+      <!-- Editable -->
+      <div class="card">
+        <label class="field">
+          <span>{{ 'profile.name' | t }}</span>
+          <ion-input [(ngModel)]="name" name="name" autocomplete="name"></ion-input>
+        </label>
+        <label class="field">
+          <span>{{ 'profile.upi' | t }}</span>
+          <ion-input [(ngModel)]="upiId" name="upi" autocapitalize="off" placeholder="9830xxxxxx@ybl"></ion-input>
+        </label>
+        <ion-button expand="block" (click)="saveDetails()" [disabled]="busy() === 'details'">
+          @if (busy() === 'details') { <ion-spinner name="crescent"></ion-spinner> } @else { {{ 'profile.save' | t }} }
+        </ion-button>
+      </div>
+
+      <!-- Read-only registration details -->
+      <div class="card">
+        <div class="card-title"><ion-icon name="lock-closed-outline"></ion-icon> {{ 'profile.registered' | t }}</div>
+        <div class="ro"><span>{{ 'profile.mobile' | t }}</span><b>+91 {{ u.phone }}</b></div>
+        <div class="ro">
+          <span>{{ 'login.vehicleType' | t }}</span>
+          <b>{{ vehicleMeta(u.vehicleType).emoji }} {{ i18n.vehicle(u.vehicleType) }}</b>
+        </div>
+        <div class="ro"><span>{{ 'login.vehicleNumber' | t }}</span><b class="plate">{{ u.vehicleNumber }}</b></div>
+        @if (u.createdAt) {
+          <div class="ro"><span>{{ 'profile.joined' | t }}</span><b>{{ u.createdAt | date: 'd MMM y' }}</b></div>
+        }
+        <small class="muted">{{ 'profile.locked' | t }}</small>
+      </div>
+
+      <!-- Documents -->
+      @if (data()?.verification; as v) {
+        <div class="card">
+          <div class="card-title">📂 {{ 'profile.documents' | t }}</div>
+          <og-doc-uploader [info]="v" [locked]="!!u.isVerified" (updated)="onDocsUpdated($event)"></og-doc-uploader>
+        </div>
+      }
+
+      <!-- Vehicle change -->
+      <div class="card">
+        <div class="card-title">🔄 {{ 'profile.vehicleChange' | t }}</div>
+        @if (pendingChange(); as pc) {
+          <div class="req PENDING">
+            <b>⏳ {{ 'profile.req.PENDING' | t }}</b>
+            <span>{{ vehicleMeta(pc.vehicleType).emoji }} {{ i18n.vehicle(pc.vehicleType) }} • <span class="plate">{{ pc.vehicleNumber }}</span></span>
+            <small class="muted">{{ pc.createdAt | date: 'd MMM, h:mm a' }}</small>
+          </div>
+          <ion-button expand="block" fill="clear" color="danger" (click)="withdraw()">{{ 'profile.withdraw' | t }}</ion-button>
+        } @else {
+          @if (data()?.vehicleChange; as last) {
+            <div class="req" [class]="'req ' + last.status">
+              <b>{{ 'profile.req.' + last.status | t }}</b>
+              <span>{{ i18n.vehicle(last.vehicleType) }} • {{ last.vehicleNumber }}</span>
+              @if (last.note) { <small>{{ last.note }}</small> }
+            </div>
+          }
+          <small class="muted">{{ 'profile.vehicleChangeHint' | t }}</small>
+          <div class="field">
+            <span>{{ 'profile.newType' | t }}</span>
+            <div class="vgrid">
+              @for (v of vehicles; track v.type) {
+                <button type="button" class="vbtn" [class.on]="newType === v.type" (click)="newType = v.type">
+                  <span class="emoji">{{ v.emoji }}</span>
+                  <span>{{ i18n.lang() === 'bn' ? v.bn : v.en }}</span>
+                </button>
+              }
+            </div>
+          </div>
+          <label class="field">
+            <span>{{ 'profile.newNumber' | t }}</span>
+            <ion-input [(ngModel)]="newNumber" name="newNumber" placeholder="WB 02 AB 1234" autocapitalize="characters"></ion-input>
+          </label>
+          <div class="field">
+            <span>{{ 'profile.rcPhoto' | t }}</span>
+            <div class="rc-row">
+              @if (rcImage()) {
+                <img class="rc-thumb" [src]="rcImage()" alt="" />
+              }
+              <button class="small-btn" (click)="pickRc(true)"><ion-icon name="camera-outline"></ion-icon> {{ 'doc.camera' | t }}</button>
+              <button class="small-btn" (click)="pickRc(false)"><ion-icon name="images-outline"></ion-icon> {{ 'doc.gallery' | t }}</button>
+            </div>
+          </div>
+          <label class="field">
+            <span>{{ 'profile.reason' | t }}</span>
+            <ion-input [(ngModel)]="reason" name="reason" maxlength="200"></ion-input>
+          </label>
+          <ion-button expand="block" (click)="requestChange()" [disabled]="busy() === 'change'">
+            @if (busy() === 'change') { <ion-spinner name="crescent"></ion-spinner> } @else { {{ 'profile.sendRequest' | t }} }
+          </ion-button>
+        }
+      </div>
+
+      <!-- Password -->
+      <div class="card">
+        <div class="card-title">🔑 {{ 'profile.changePw' | t }}</div>
+        <label class="field">
+          <span>{{ 'profile.currentPw' | t }}</span>
+          <ion-input type="password" [(ngModel)]="currentPw" name="cpw" autocomplete="current-password"></ion-input>
+        </label>
+        <label class="field">
+          <span>{{ 'login.newPassword' | t }}</span>
+          <ion-input type="password" [(ngModel)]="newPw" name="npw" autocomplete="new-password"></ion-input>
+        </label>
+        <label class="field">
+          <span>{{ 'login.confirmPassword' | t }}</span>
+          <ion-input type="password" [(ngModel)]="confirmPw" name="cnpw" autocomplete="new-password"></ion-input>
+        </label>
+        <ion-button expand="block" fill="outline" color="light" (click)="changePassword()" [disabled]="busy() === 'pw'">
+          {{ 'profile.changePw' | t }}
+        </ion-button>
+      </div>
+    </div>
+  } @else {
+    <div class="center"><ion-spinner name="crescent"></ion-spinner></div>
+  }
+</ion-content>

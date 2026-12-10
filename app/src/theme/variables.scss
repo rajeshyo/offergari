@@ -1,0 +1,70 @@
+/*
+ * OfferGari theme: Deep Charcoal #111827, Taxi Yellow #FACC15, Clean White #FFFFFF.
+ * The app is always dark for maximum outdoor / night contrast.
+ */
+:root {
+  --og-charcoal: #111827;
+  --og-bg: #111827;
+  --og-surface: #1f2937;
+  --og-border: #374151;
+  --og-yellow: #facc15;
+  --og-white: #ffffff;
+  --og-muted: #9ca3af;
+
+  --ion-font-family: 'Hind Siliguri', 'Noto Sans Bengali', 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --ion-background-color: #111827;
+  --ion-background-color-rgb: 17, 24, 39;
+  --ion-text-color: #ffffff;
+  --ion-text-color-rgb: 255, 255, 255;
+  --ion-toolbar-background: #111827;
+  --ion-toolbar-color: #ffffff;
+  --ion-item-background: #1f2937;
+  --ion-card-background: #1f2937;
+  --ion-border-color: #374151;
+  --ion-color-step-50: #1a2230;
+  --ion-color-step-100: #1f2937;
+  --ion-color-step-150: #273244;
+  --ion-color-step-200: #2d3748;
+  --ion-color-step-300: #374151;
+  --ion-color-step-400: #4b5563;
+  --ion-color-step-500: #6b7280;
+  --ion-color-step-600: #9ca3af;
+  --ion-color-step-850: #e5e7eb;
+  --ion-color-step-900: #f3f4f6;
+
+  --ion-color-primary: #facc15;
+  --ion-color-primary-rgb: 250, 204, 21;
+  --ion-color-primary-contrast: #111827;
+  --ion-color-primary-contrast-rgb: 17, 24, 39;
+  --ion-color-primary-shade: #dcb413;
+  --ion-color-primary-tint: #fbd12c;
+
+  --ion-color-success: #16a34a;
+  --ion-color-success-rgb: 22, 163, 74;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #138f41;
+  --ion-color-success-tint: #2dac5c;
+
+  --ion-color-danger: #ef4444;
+  --ion-color-danger-rgb: 239, 68, 68;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #d23c3c;
+  --ion-color-danger-tint: #f15757;
+
+  --ion-color-light: #ffffff;
+  --ion-color-light-rgb: 255, 255, 255;
+  --ion-color-light-contrast: #111827;
+  --ion-color-light-contrast-rgb: 17, 24, 39;
+  --ion-color-light-shade: #e0e0e0;
+  --ion-color-light-tint: #ffffff;
+
+  --ion-color-dark: #1f2937;
+  --ion-color-dark-rgb: 31, 41, 55;
+  --ion-color-dark-contrast: #ffffff;
+  --ion-color-dark-contrast-rgb: 255, 255, 255;
+  --ion-color-dark-shade: #1b2430;
+  --ion-color-dark-tint: #354050;
+}

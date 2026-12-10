@@ -1,0 +1,519 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import {
+  ActionSheetController,
+  AlertController,
+  IonButton,
+  IonContent,
+  IonFooter,
+  IonHeader,
+  IonIcon,
+  IonInput,
+  IonSpinner,
+  IonToolbar,
+  ModalController,
+} from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import {
+  addCircleOutline,
+  addOutline,
+  calendarOutline,
+  closeOutline,
+  documentTextOutline,
+  flashOutline,
+  locationOutline,
+  personCircleOutline,
+  shieldCheckmarkOutline,
+  cashOutline,
+  chevronForwardOutline,
+  ellipse,
+  locateOutline,
+  logOutOutline,
+  logoWhatsapp,
+  menuOutline,
+  moonOutline,
+  removeOutline,
+  searchOutline,
+  squareOutline,
+  walletOutline,
+} from 'ionicons/icons';
+import { ApiService } from '../../../core/api.service';
+import { AuthService } from '../../../core/auth.service';
+import { ConfigService } from '../../../core/config.service';
+import { I18nService, TranslatePipe } from '../../../core/i18n.service';
+import { LocationService } from '../../../core/location.service';
+import { FareEstimate, Landmark, ParcelItem, PaymentMode, Ride, ServiceType, VehicleType } from '../../../core/models';
+import { payWithUpi } from '../../../core/upi-pay';
+import { SessionStore } from '../../../core/session.store';
+import { SocketService } from '../../../core/socket.service';
+import { UiService } from '../../../core/ui.service';
+import { metresBetween, openExternal, whatsappLink } from '../../../core/util';
+import { VEHICLES } from '../../../core/vehicles';
+import { LandmarkPickerComponent } from '../../../shared/landmark-picker.component';
+import { LangToggleComponent } from '../../../shared/lang-toggle.component';
+import { LogoComponent } from '../../../shared/logo.component';
+import { SharingInfoComponent } from '../../../shared/sharing-info.component';
+import { AddPlaceComponent } from '../../../shared/add-place.component';
+import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
+
+interface Penalty {
+  amount: number;
+  driverName: string;
+  driverUpi: string;
+  upiLink: string;
+  paidClaimedAt?: string | null;
+}
+
+const OFFER_STEP = 5;
+const SCHEDULE_MIN_MIN = 20;
+const SCHEDULE_MAX_DAYS = 7;
+/** Local "YYYY-MM-DDTHH:mm" for <input type="datetime-local">. */
+const localInput = (d: Date) => {
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+};
+
+@Component({
+  selector: 'app-rider-home',
+  standalone: true,
+  imports: [
+    FormsModule,
+    DatePipe,
+    VehicleIconComponent,
+    IonHeader,
+    IonToolbar,
+    IonContent,
+    IonFooter,
+    IonButton,
+    IonIcon,
+    IonInput,
+    IonSpinner,
+    TranslatePipe,
+    LogoComponent,
+    LangToggleComponent,
+  ],
+  templateUrl: './rider-home.page.html',
+  styleUrls: ['./rider-home.page.scss'],
+})
+export class RiderHomePage {
+  private api = inject(ApiService);
+  private socket = inject(SocketService);
+  private router = inject(Router);
+  private modal = inject(ModalController);
+  private actions = inject(ActionSheetController);
+  private location = inject(LocationService);
+  private ui = inject(UiService);
+  private auth = inject(AuthService);
+  private config = inject(ConfigService);
+  private alerts = inject(AlertController);
+  private destroyRef = inject(DestroyRef);
+  session = inject(SessionStore);
+  i18n = inject(I18nService);
+
+  readonly vehicles = VEHICLES;
+  readonly parcelItems: Array<{ key: ParcelItem; icon: string }> = [
+    { key: 'DOCUMENTS', icon: '📄' },
+    { key: 'FOOD', icon: '🍱' },
+    { key: 'CLOTHES', icon: '👕' },
+    { key: 'ELECTRONICS', icon: '📱' },
+    { key: 'MEDICINE', icon: '💊' },
+    { key: 'OTHER', icon: '📦' },
+  ];
+
+  service = signal<ServiceType>('RIDE');
+  parcelItem = signal<ParcelItem>('DOCUMENTS');
+  parcelDesc = '';
+  receiverName = '';
+  receiverPhone = '';
+  when = signal<'NOW' | 'LATER'>('NOW');
+  scheduleAt = '';
+  minSchedule = signal('');
+  maxSchedule = signal('');
+  scheduled = signal<Ride[]>([]);
+
+  pickup = signal<Landmark | null>(null);
+  pickupGpsKm = signal<number | null>(null);
+  /** Last GPS fix of this phone; sent with the booking so the driver gets the exact pickup spot. */
+  lastFix = signal<{ lat: number; lng: number; accuracy?: number; at: number } | null>(null);
+  /** The fix is only shared when the rider is near the chosen pickup (same rule as the server). */
+  gpsShared = computed(() => {
+    const f = this.lastFix();
+    const p = this.pickup();
+    return !!f && !!p && metresBetween(f, p) <= 1500;
+  });
+  drop = signal<Landmark | null>(null);
+  popular = signal<Landmark[]>([]);
+  estimates = signal<FareEstimate[]>([]);
+  private chosenType = signal<VehicleType>('BIKE');
+  /** Parcels always go by bike. */
+  vehicleType = computed<VehicleType>(() => (this.service() === 'PARCEL' ? 'BIKE' : this.chosenType()));
+  offer = signal(0);
+  paymentMode = signal<PaymentMode>('CASH');
+  note = '';
+  detecting = signal(false);
+  estimating = signal(false);
+  booking = signal(false);
+  penalty = signal<Penalty | null>(null);
+
+  estimate = computed(() => this.estimates().find((e) => e.vehicleType === this.vehicleType()) ?? null);
+  minOffer = computed(() => this.estimate()?.minOffer ?? 0);
+  isNight = computed(() => this.estimates()[0]?.isNightSurge ?? false);
+  canBook = computed(() => !!this.pickup() && !!this.drop() && !!this.estimate() && !this.penalty() && !this.booking());
+  ctaKey = computed(() =>
+    this.when() === 'LATER' ? 'sched.cta' : this.service() === 'PARCEL' ? 'parcel.cta' : 'home.findDrivers'
+  );
+  scheduleDate = () => (this.scheduleAt ? new Date(this.scheduleAt) : null);
+  /** Detected pickup is far from the nearest saved point: offer to add the exact place (metres). */
+  farFromLandmark = computed(() => {
+    const km = this.pickupGpsKm();
+    return km !== null && km > 0.3 ? Math.round(km * 1000) : null;
+  });
+
+  constructor() {
+    addIcons({
+      locateOutline,
+      searchOutline,
+      chevronForwardOutline,
+      removeOutline,
+      addOutline,
+      cashOutline,
+      walletOutline,
+      moonOutline,
+      menuOutline,
+      logOutOutline,
+      logoWhatsapp,
+      ellipse,
+      squareOutline,
+      addCircleOutline,
+      calendarOutline,
+      closeOutline,
+      flashOutline,
+      personCircleOutline,
+      documentTextOutline,
+      shieldCheckmarkOutline,
+      locationOutline,
+    });
+    // A scheduled booking became a live search (about 10 minutes before its time).
+    this.socket
+      .on<{ ride: Ride }>('scheduled_ride_started')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ ride }) => {
+        void this.ui.toast(this.i18n.t('sched.started'), 'success', 4000);
+        void this.router.navigateByUrl(`/rider/bidding/${ride._id}`, { state: { ride } });
+      });
+    this.socket
+      .on<{ status: string; name: string }>('place_request_update')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((u) => {
+        void this.ui.toast(this.i18n.t(u.status === 'APPROVED' ? 'place.approved' : 'place.rejected', { name: u.name }), u.status === 'APPROVED' ? 'success' : 'warning', 4000);
+        if (u.status === 'APPROVED') void this.loadPopular();
+      });
+  }
+
+  setService(s: ServiceType) {
+    this.service.set(s);
+    this.resetOffer();
+  }
+
+  openSchedule() {
+    const now = Date.now();
+    this.minSchedule.set(localInput(new Date(now + SCHEDULE_MIN_MIN * 60000)));
+    this.maxSchedule.set(localInput(new Date(now + SCHEDULE_MAX_DAYS * 86400000)));
+    if (!this.scheduleAt) {
+      const d = new Date(now + 60 * 60000);
+      d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+      this.scheduleAt = localInput(d);
+    }
+    this.when.set('LATER');
+  }
+
+  async loadScheduled() {
+    try {
+      this.scheduled.set((await this.api.get<{ items: Ride[] }>('/api/rides/scheduled')).items);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async cancelScheduled(r: Ride) {
+    const a = await this.alerts.create({
+      header: this.i18n.t('sched.cancelTitle'),
+      message: `${this.i18n.lm(r.pickupLandmark)} → ${this.i18n.lm(r.dropLandmark)}`,
+      buttons: [
+        { text: this.i18n.t('common.no'), role: 'cancel' },
+        { text: this.i18n.t('common.yes'), role: 'confirm' },
+      ],
+    });
+    await a.present();
+    if ((await a.onDidDismiss()).role !== 'confirm') return;
+    try {
+      await this.api.post(`/api/rides/${r._id}/cancel`, { reason: 'rider cancelled scheduled ride' });
+      await this.ui.toast(this.i18n.t('sched.cancelled'), 'success');
+    } catch (e) {
+      await this.ui.error(e);
+    }
+    await this.loadScheduled();
+  }
+
+  async addPlace() {
+    const f = this.lastFix();
+    const m = await this.modal.create({
+      component: AddPlaceComponent,
+      componentProps: f ? { initialLat: f.lat, initialLng: f.lng } : { autoGps: true },
+    });
+    await m.present();
+    const { data, role } = await m.onWillDismiss<{ landmark?: Landmark }>();
+    if (role === 'exists' && data?.landmark) {
+      this.pickupGpsKm.set(null);
+      this.setPickup(data.landmark);
+    }
+  }
+
+  async ionViewWillEnter() {
+    // Resume a search / trip in progress.
+    try {
+      const { ride } = await this.api.get<{ ride: Ride | null }>('/api/rides/current');
+      if (ride) {
+        const url = ride.status === 'BIDDING' ? `/rider/bidding/${ride._id}` : `/rider/ride/${ride._id}`;
+        await this.router.navigateByUrl(url, { replaceUrl: true });
+        return;
+      }
+    } catch {
+      /* offline: stay */
+    }
+    void this.loadPenalty();
+    void this.loadPopular();
+    void this.loadScheduled();
+    if (!this.pickup()) void this.detectPickup();
+  }
+
+  async loadPopular() {
+    const { items } = await this.api.get<{ items: Landmark[] }>('/api/landmarks', { popular: 1, limit: 12 });
+    this.popular.set(items);
+  }
+
+  async loadPenalty() {
+    try {
+      const { penalty } = await this.api.get<{ penalty: Penalty | null }>('/api/riders/penalty');
+      this.penalty.set(penalty);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** GPS -> nearest pre-saved landmark (Haversine on the server). */
+  async detectPickup() {
+    this.detecting.set(true);
+    try {
+      const pos = await this.location.current();
+      if (!pos) {
+        await this.ui.toast(this.i18n.t('home.gpsOff'), 'warning');
+        return;
+      }
+      this.lastFix.set({ ...pos, at: Date.now() });
+      const { items } = await this.api.get<{ items: Landmark[] }>('/api/landmarks/nearest', {
+        lat: pos.lat,
+        lng: pos.lng,
+        limit: 1,
+      });
+      if (items[0]) {
+        this.pickupGpsKm.set(items[0].distanceKm ?? null);
+        this.setPickup(items[0]);
+      }
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.detecting.set(false);
+    }
+  }
+
+  async choose(mode: 'pickup' | 'drop') {
+    const m = await this.modal.create({
+      component: LandmarkPickerComponent,
+      componentProps: { mode, excludeId: mode === 'pickup' ? this.drop()?._id : this.pickup()?._id },
+    });
+    await m.present();
+    const { data } = await m.onWillDismiss<Landmark>();
+    if (!data) return;
+    if (mode === 'pickup') {
+      this.pickupGpsKm.set(null);
+      this.setPickup(data);
+    } else this.setDrop(data);
+  }
+
+  setPickup(l: Landmark) {
+    if (this.drop()?._id === l._id) this.drop.set(null);
+    this.pickup.set(l);
+    void this.loadEstimates();
+  }
+
+  setDrop(l: Landmark) {
+    if (this.pickup()?._id === l._id) return void this.ui.toast(this.i18n.t('home.samePlace'), 'warning');
+    this.drop.set(l);
+    void this.loadEstimates();
+  }
+
+  async loadEstimates() {
+    const p = this.pickup();
+    const d = this.drop();
+    if (!p || !d) return this.estimates.set([]);
+    this.estimating.set(true);
+    try {
+      const res = await this.api.get<{ estimates: FareEstimate[] }>('/api/fares/estimate', { pickupId: p._id, dropId: d._id });
+      this.estimates.set(res.estimates);
+      this.resetOffer();
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.estimating.set(false);
+    }
+  }
+
+  selectVehicle(t: VehicleType) {
+    this.chosenType.set(t);
+    this.resetOffer();
+  }
+
+  fareFor(t: VehicleType): number | null {
+    return this.estimates().find((e) => e.vehicleType === t)?.recommendedFare ?? null;
+  }
+
+  private resetOffer() {
+    const e = this.estimate();
+    if (e) this.offer.set(e.recommendedFare);
+  }
+
+  /** -₹5 / +₹5 with the 85% floor. */
+  step(dir: 1 | -1) {
+    const next = this.offer() + dir * OFFER_STEP;
+    if (dir < 0 && next < this.minOffer()) {
+      void this.ui.toast(this.i18n.t('home.floorHit', { min: this.minOffer() }), 'warning');
+      this.offer.set(Math.max(this.minOffer(), this.offer()));
+      return;
+    }
+    this.offer.set(Math.min(next, 5000));
+  }
+
+  /** Toto Sharing: explain the 1-seat booking before searching. Resolves true to continue. */
+  private async confirmSharing(): Promise<boolean> {
+    const m = await this.modal.create({
+      component: SharingInfoComponent,
+      componentProps: { drop: this.i18n.lm(this.drop()), fare: this.offer() },
+      breakpoints: [0, 0.75, 1],
+      initialBreakpoint: 0.75,
+      handle: true,
+    });
+    await m.present();
+    const { role } = await m.onWillDismiss();
+    return role === 'confirm';
+  }
+
+  /** A GPS fix at most 2 minutes old (re-reads GPS if needed; never blocks booking for long). */
+  private async freshFix() {
+    const f = this.lastFix();
+    if (f && Date.now() - f.at < 120000) return f;
+    const pos = await Promise.race([this.location.current(), new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
+    if (pos) this.lastFix.set({ ...pos, at: Date.now() });
+    return pos ? this.lastFix() : f;
+  }
+
+  async findDrivers() {
+    if (!this.canBook()) return;
+    const parcel = this.service() === 'PARCEL';
+    const later = this.when() === 'LATER';
+    let scheduledAt: string | undefined;
+    if (later) {
+      const d = this.scheduleDate();
+      const ms = d ? d.getTime() - Date.now() : -1;
+      if (!d || Number.isNaN(ms) || ms < (SCHEDULE_MIN_MIN - 1) * 60000 || ms > SCHEDULE_MAX_DAYS * 86400000) {
+        return void this.ui.toast(this.i18n.t('sched.rule'), 'warning', 3500);
+      }
+      scheduledAt = d.toISOString();
+    }
+    if (parcel) {
+      const phone = this.receiverPhone.replace(/\D/g, '').slice(-10);
+      if (this.receiverName.trim().length < 2 || !/^[6-9]\d{9}$/.test(phone)) {
+        return void this.ui.toast(this.i18n.t('parcel.errReceiver'), 'warning', 3500);
+      }
+    }
+    if (!parcel && this.vehicleType() === 'TOTO_SHARING' && !(await this.confirmSharing())) return;
+    this.booking.set(true);
+    try {
+      const fix = later ? null : await this.freshFix();
+      const res = await this.socket.emit<{ ride: Ride; driversAlerted: number; scheduled?: boolean }>('rider_create_bid', {
+        ...(fix ? { pickupLat: fix.lat, pickupLng: fix.lng, pickupAccuracy: fix.accuracy } : {}),
+        pickupLandmarkId: this.pickup()!._id,
+        dropLandmarkId: this.drop()!._id,
+        vehicleType: this.vehicleType(),
+        offeredFare: this.offer(),
+        paymentMode: this.paymentMode(),
+        landmarkNote: parcel ? this.parcelDesc.trim() : this.note.trim(),
+        serviceType: this.service(),
+        ...(parcel
+          ? {
+              parcel: {
+                itemType: this.parcelItem(),
+                description: this.parcelDesc.trim(),
+                receiverName: this.receiverName.trim(),
+                receiverPhone: this.receiverPhone,
+              },
+            }
+          : {}),
+        ...(scheduledAt ? { scheduledAt } : {}),
+      });
+      if (res.scheduled) {
+        await this.ui.toast(this.i18n.t('sched.booked'), 'success', 4000);
+        this.when.set('NOW');
+        this.scheduleAt = '';
+        await this.loadScheduled();
+        return;
+      }
+      await this.router.navigateByUrl(`/rider/bidding/${res.ride._id}`, { state: { ride: res.ride } });
+    } catch (e: any) {
+      if (e?.code === 'PENALTY_PENDING') void this.loadPenalty();
+      if (e?.code === 'ACTIVE_RIDE') return this.ionViewWillEnter();
+      await this.ui.error(e);
+    } finally {
+      this.booking.set(false);
+    }
+  }
+
+  /* ---- penalty ---- */
+  payPenalty() {
+    const p = this.penalty();
+    if (p?.upiLink) void payWithUpi(p.upiLink);
+  }
+
+  async claimPenaltyPaid() {
+    try {
+      await this.api.post('/api/riders/penalty/claim-paid');
+      await this.ui.toast(this.i18n.t('penalty.claimed'), 'success');
+      await this.loadPenalty();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  async menu() {
+    const sheet = await this.actions.create({
+      header: this.session.user()?.name,
+      buttons: [
+        { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => void this.router.navigateByUrl('/rider/profile') },
+        { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
+        { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
+        { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        {
+          text: this.i18n.t('menu.support'),
+          icon: 'logo-whatsapp',
+          handler: () => openExternal(whatsappLink(this.config.config().supportWhatsApp, 'Hi OfferGari support')),
+        },
+        { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.auth.logout() },
+        { text: this.i18n.t('common.close'), role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+  }
+}

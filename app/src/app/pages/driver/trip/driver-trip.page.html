@@ -1,0 +1,136 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <div class="bar center-title">
+      <b>{{ (started() ? 'trip.titleOnTrip' : 'trip.titlePickup') | t }}</b>
+    </div>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (ride(); as r) {
+    <div class="page">
+      <!-- Rider -->
+      @if (r.rider; as rider) {
+        <div class="rider">
+          @if (rider.photoUrl) {
+            <img class="avatar photo" [src]="rider.photoUrl" alt="" />
+          } @else {
+            <div class="avatar">{{ initials(rider.name) }}</div>
+          }
+          <div class="who">
+            <b>{{ rider.name }}</b>
+            <span class="muted"><ion-icon name="star" class="star"></ion-icon> {{ rider.rating | number: '1.1-1' }}</span>
+          </div>
+          <div class="fare">
+            <b>₹{{ r.finalAgreedFare }}</b>
+            <small>{{ (r.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</small>
+          </div>
+        </div>
+        <div class="quick">
+          <button (click)="call()"><ion-icon name="call-outline"></ion-icon>{{ 'trip.callRider' | t }}</button>
+          <button (click)="whatsapp()" class="wa"><ion-icon name="logo-whatsapp"></ion-icon>WhatsApp</button>
+        </div>
+      }
+
+      <!-- Route -->
+      @if (r.serviceType === 'PARCEL' && r.parcel; as pc) {
+        <div class="parcel-box">
+          <div class="pb-head">📦 {{ 'parcel.job' | t }} • {{ ('parcel.item.' + pc.itemType) | t }}</div>
+          @if (pc.description) { <small>{{ pc.description }}</small> }
+          @if (pc.receiverName) {
+            <div class="pb-rcv">
+              <div><small>{{ 'parcel.receiver' | t }}</small><b>{{ pc.receiverName }}</b></div>
+              @if (pc.receiverPhone) {
+                <button (click)="callReceiver(pc.receiverPhone)"><ion-icon name="call-outline"></ion-icon>{{ 'parcel.callReceiver' | t }}</button>
+              }
+            </div>
+          }
+        </div>
+      }
+      <div class="route">
+        <div class="stop" [class.target]="!started()">
+          <span class="g">●</span>
+          <div>
+            <small>{{ 'home.pickup' | t }}</small>
+            <b>{{ i18n.lm(r.pickupLandmark) }}</b>
+            @if (r.landmarkNote) {
+              <span class="note">📝 {{ r.landmarkNote }}</span>
+            }
+          </div>
+        </div>
+        <div class="stop" [class.target]="started()">
+          <span class="r">■</span>
+          <div>
+            <small>{{ 'home.drop' | t }}</small>
+            <b>{{ i18n.lm(r.dropLandmark) }}</b>
+          </div>
+        </div>
+        <div class="muted small">{{ r.distanceKm }} km • {{ vehicleMeta(r.vehicleType).emoji }} {{ i18n.vehicle(r.vehicleType) }}</div>
+      </div>
+
+      <!-- Where exactly is the rider? -->
+      @if (!started()) {
+        @if (riderLoc(); as loc) {
+          <div class="rider-loc" [class.live]="riderLocIsLive()">
+            <ion-icon name="locate-outline"></ion-icon>
+            <div>
+              <b>
+                @if (riderLocIsLive()) { <span class="dot"></span> }
+                {{ (riderLocIsLive() ? 'trip.riderLive' : 'trip.exactPin') | t }}
+              </b>
+              <small>
+                @if (riderAway(); as d) {
+                  {{ 'trip.awayUpdated' | t: { d: d, t: ago(loc.at, now()) } }}
+                } @else {
+                  {{ 'trip.updated' | t: { t: ago(loc.at, now()) } }}
+                }
+                @if (loc.accuracy) { • ±{{ loc.accuracy }} m }
+              </small>
+            </div>
+            <button class="pin-btn" (click)="openRiderPin()" [attr.aria-label]="'trip.viewPin' | t"><ion-icon name="map-outline"></ion-icon></button>
+          </div>
+        } @else {
+          <div class="rider-loc muted-box"><ion-icon name="locate-outline"></ion-icon><small>{{ 'trip.landmarkOnly' | t }}</small></div>
+        }
+      }
+
+      <ion-button expand="block" color="light" class="nav" (click)="navigate()">
+        <ion-icon slot="start" name="navigate-outline"></ion-icon>
+        {{ (started() ? 'trip.navDrop' : riderLoc() ? 'trip.navRider' : 'trip.navPickup') | t }}
+      </ion-button>
+
+      <!-- Arrived / PIN / Complete -->
+      @if (r.status === 'ACCEPTED') {
+        <ion-button expand="block" class="cta" (click)="arrived()" [disabled]="busy() === 'arrived'">
+          @if (busy() === 'arrived') { <ion-spinner name="crescent"></ion-spinner> } @else { 📍 {{ 'trip.arrived' | t }} }
+        </ion-button>
+      }
+
+      @if (r.status === 'ACCEPTED' || r.status === 'ARRIVED') {
+        <div class="pinpad">
+          <div class="pin-title">{{ 'trip.enterPin' | t }}</div>
+          <div class="pin-boxes" [class.error]="pinError()">
+            @for (i of [0, 1, 2, 3]; track i) {
+              <span [class.filled]="pin().length > i">{{ pin()[i] || '' }}</span>
+            }
+          </div>
+          <div class="keys">
+            @for (k of keys; track k) {
+              <button (click)="key(k)" [disabled]="busy() === 'start'" [class.fn]="k === 'C' || k === '⌫'">{{ k }}</button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (r.status === 'IN_PROGRESS') {
+        <ion-button expand="block" class="cta big" (click)="complete()" [disabled]="busy() === 'complete'">
+          @if (busy() === 'complete') { <ion-spinner name="crescent"></ion-spinner> } @else { ✅ {{ 'trip.complete' | t }} ₹{{ r.finalAgreedFare }} }
+        </ion-button>
+      } @else {
+        <ion-button expand="block" fill="clear" color="danger" (click)="cancel()">{{ 'trip.cancel' | t }}</ion-button>
+      }
+    </div>
+  } @else {
+    <div class="loading"><ion-spinner name="crescent"></ion-spinner></div>
+  }
+</ion-content>

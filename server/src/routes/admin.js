@@ -1,0 +1,525 @@
+/** Admin panel API (admin.offergadi.in). Every route requires an ADMIN JWT. */
+const express = require('express');
+const { User, Ride, Landmark, Route, PassRequest, DriverDocument, VehicleChangeRequest, PlaceRequest } = require('../models');
+const { emitToUser } = require('../sockets/io');
+const { sendPush } = require('../services/notify');
+const verification = require('../services/verification');
+const { getSettings, updateSettings } = require('../services/settings');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { HttpError } = require('../utils/errors');
+const { parseCsv } = require('../utils/csv');
+const { getIO } = require('../sockets/io');
+const config = require('../config');
+const rides = require('../services/rideService');
+
+const router = express.Router();
+router.use(requireAuth, requireRole('ADMIN'));
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const DAY = 24 * 60 * 60 * 1000;
+const truthy = (v) => v === true || ['1', 'true', 'yes', 'y'].includes(String(v).trim().toLowerCase());
+
+/** Extend a driver's pass from max(now, current expiry). */
+async function extendPass(driverId, days) {
+  const d = await User.findOne({ _id: driverId, role: 'DRIVER' });
+  if (!d) throw new HttpError(404, 'Driver not found');
+  const from = Math.max(Date.now(), d.passExpiryDate?.getTime() || 0);
+  d.passExpiryDate = new Date(from + days * DAY);
+  await d.save();
+  return d;
+}
+
+/* ------------------------------- Stats ------------------------------- */
+
+router.get('/stats', async (_req, res) => {
+  const since = new Date(Date.now() - DAY);
+  const now = new Date();
+  const [
+    riders,
+    drivers,
+    onlineDrivers,
+    pendingVerification,
+    activeRides,
+    searching,
+    completed24h,
+    cancelled24h,
+    gmv,
+    pendingPasses,
+    expiredPasses,
+    landmarks,
+    blocked,
+    penalties,
+    vehicleChanges,
+    pendingPlaces,
+    scheduledRides,
+  ] = await Promise.all([
+    User.countDocuments({ role: 'RIDER' }),
+    User.countDocuments({ role: 'DRIVER' }),
+    User.countDocuments({ role: 'DRIVER', isOnline: true }),
+    User.countDocuments({ role: 'DRIVER', isVerified: false, verificationStatus: 'PENDING' }),
+    Ride.countDocuments({ status: { $in: Ride.ACTIVE_STATUSES } }),
+    Ride.countDocuments({ status: 'BIDDING' }),
+    Ride.countDocuments({ status: 'COMPLETED', completedAt: { $gte: since } }),
+    Ride.countDocuments({ status: 'CANCELLED', cancelledAt: { $gte: since } }),
+    Ride.aggregate([
+      { $match: { status: 'COMPLETED', completedAt: { $gte: since } } },
+      { $group: { _id: null, total: { $sum: '$finalAgreedFare' } } },
+    ]),
+    PassRequest.countDocuments({ status: 'PENDING' }),
+    User.countDocuments({ role: 'DRIVER', passExpiryDate: { $lt: now } }),
+    Landmark.countDocuments({}),
+    User.countDocuments({ isBlocked: true }),
+    User.countDocuments({ pendingPenalty: { $gt: 0 } }),
+    VehicleChangeRequest.countDocuments({ status: 'PENDING' }),
+    PlaceRequest.countDocuments({ status: 'PENDING' }),
+    Ride.countDocuments({ status: 'SCHEDULED' }),
+  ]);
+  res.json({
+    riders,
+    drivers,
+    onlineDrivers,
+    pendingVerification,
+    activeRides,
+    searching,
+    completed24h,
+    cancelled24h,
+    gmv24h: gmv[0]?.total || 0,
+    pendingPasses,
+    expiredPasses,
+    landmarks,
+    blocked,
+    penalties,
+    vehicleChanges,
+    pendingPlaces,
+    scheduledRides,
+  });
+});
+
+/* ----------------------------- Landmarks ----------------------------- */
+
+router.get('/landmarks', async (req, res) => {
+  const filter = {};
+  if (req.query.zone) filter.zone = req.query.zone;
+  if (req.query.q) {
+    const re = new RegExp(escapeRe(String(req.query.q)), 'i');
+    filter.$or = [{ name: re }, { bnName: re }, { zone: re }];
+  }
+  const items = await Landmark.find(filter).sort({ zone: 1, name: 1 }).limit(1000).lean();
+  res.json({ items, zones: (await Landmark.distinct('zone')).sort() });
+});
+
+const landmarkFields = (b) => {
+  const out = {};
+  for (const k of ['zone', 'name', 'bnName']) if (b[k] !== undefined) out[k] = String(b[k]).trim();
+  for (const k of ['lat', 'lng']) if (b[k] !== undefined) out[k] = Number(b[k]);
+  for (const k of ['isPopular', 'isActive']) if (b[k] !== undefined) out[k] = truthy(b[k]);
+  return out;
+};
+
+router.post('/landmarks', async (req, res) => {
+  res.status(201).json({ item: await Landmark.create(landmarkFields(req.body || {})) });
+});
+
+router.put('/landmarks/:id', async (req, res) => {
+  const item = await Landmark.findByIdAndUpdate(req.params.id, { $set: landmarkFields(req.body || {}) }, {
+    new: true,
+    runValidators: true,
+  });
+  if (!item) throw new HttpError(404, 'Landmark not found');
+  res.json({ item });
+});
+
+router.delete('/landmarks/:id', async (req, res) => {
+  await Route.updateMany({}, { $pull: { orderedLandmarks: req.params.id } });
+  await Landmark.deleteOne({ _id: req.params.id });
+  res.json({ ok: true });
+});
+
+/** POST /api/admin/landmarks/import  { csv } — columns: zone,name,bnName,lat,lng,isPopular. Upserts on zone+name. */
+router.post('/landmarks/import', async (req, res) => {
+  const rows = parseCsv(req.body?.csv);
+  if (!rows.length) throw new HttpError(400, 'CSV is empty');
+  let upserted = 0;
+  const errors = [];
+  for (const [i, r] of rows.entries()) {
+    const zone = r.zone;
+    const name = r.name;
+    const lat = Number(r.lat);
+    const lng = Number(r.lng);
+    if (!zone || !name || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      errors.push({ line: i + 2, error: 'zone, name, lat and lng are required' });
+      continue;
+    }
+    await Landmark.updateOne(
+      { zone, name },
+      { $set: { zone, name, bnName: r.bnname || r.bn_name || '', lat, lng, isPopular: truthy(r.ispopular), isActive: true } },
+      { upsert: true }
+    );
+    upserted++;
+  }
+  res.json({ upserted, errors });
+});
+
+/* ------------------------------- Routes ------------------------------ */
+
+router.get('/routes', async (_req, res) => {
+  const items = await Route.find().populate('orderedLandmarks', 'name zone').sort({ routeName: 1 }).lean();
+  const counts = await User.aggregate([
+    { $match: { role: 'DRIVER', assignedRouteId: { $ne: null } } },
+    { $group: { _id: '$assignedRouteId', n: { $sum: 1 } } },
+  ]);
+  for (const it of items) it.driverCount = counts.find((c) => c._id.equals(it._id))?.n || 0;
+  res.json({ items });
+});
+
+const routeFields = (b) => {
+  const out = {};
+  if (b.routeName !== undefined) out.routeName = String(b.routeName).trim();
+  if (b.bnRouteName !== undefined) out.bnRouteName = String(b.bnRouteName).trim();
+  if (Array.isArray(b.orderedLandmarks)) out.orderedLandmarks = b.orderedLandmarks;
+  if (b.isActive !== undefined) out.isActive = truthy(b.isActive);
+  return out;
+};
+
+router.post('/routes', async (req, res) => {
+  const f = routeFields(req.body || {});
+  if (!f.orderedLandmarks || f.orderedLandmarks.length < 2) throw new HttpError(400, 'A route needs at least 2 stops');
+  res.status(201).json({ item: await Route.create(f) });
+});
+
+router.put('/routes/:id', async (req, res) => {
+  const item = await Route.findByIdAndUpdate(req.params.id, { $set: routeFields(req.body || {}) }, { new: true });
+  if (!item) throw new HttpError(404, 'Route not found');
+  res.json({ item });
+});
+
+router.delete('/routes/:id', async (req, res) => {
+  await User.updateMany({ assignedRouteId: req.params.id }, { $set: { assignedRouteId: null } });
+  await Route.deleteOne({ _id: req.params.id });
+  res.json({ ok: true });
+});
+
+/* ------------------------------ Drivers ------------------------------ */
+
+router.get('/drivers', async (req, res) => {
+  const filter = { role: 'DRIVER' };
+  const { status, q, vehicleType } = req.query;
+  if (status === 'pending') Object.assign(filter, { isVerified: false, verificationStatus: 'PENDING' });
+  if (status === 'incomplete') Object.assign(filter, { isVerified: false, verificationStatus: { $in: ['NOT_SUBMITTED', 'REJECTED'] } });
+  if (status === 'verified') filter.isVerified = true;
+  if (status === 'online') filter.isOnline = true;
+  if (status === 'expired') filter.passExpiryDate = { $lt: new Date() };
+  if (vehicleType) filter.vehicleType = vehicleType;
+  if (q) {
+    const re = new RegExp(escapeRe(String(q)), 'i');
+    filter.$or = [{ name: re }, { phone: re }, { vehicleNumber: re }];
+  }
+  const items = await User.find(filter).sort({ createdAt: -1 }).limit(500).populate('assignedRouteId', 'routeName').lean();
+  const counts = await DriverDocument.aggregate([
+    { $match: { driverId: { $in: items.map((d) => d._id) } } },
+    { $group: { _id: '$driverId', n: { $sum: 1 } } },
+  ]);
+  for (const d of items) {
+    if (d.isVerified) d.verificationStatus = 'APPROVED';
+    d.documentCount = counts.find((c) => c._id.equals(d._id))?.n || 0;
+  }
+  res.json({ items });
+});
+
+/** PATCH /api/admin/drivers/:id/verify  { isVerified, note? } — approve, or revoke approval. */
+router.patch('/drivers/:id/verify', async (req, res) => {
+  const approve = truthy(req.body?.isVerified ?? true);
+  const d = approve
+    ? await verification.approveDriver(req.params.id)
+    : await verification.rejectDriver(req.params.id, String(req.body?.note || 'Approval revoked by admin'));
+  if (!d) throw new HttpError(404, 'Driver not found');
+  getIO()?.in(`user:${d._id}`).emit('verification_changed', { status: d.verificationStatus, note: d.verificationNote });
+  res.json({ item: d.toPublic() });
+});
+
+/** GET /api/admin/drivers/:id/documents */
+router.get('/drivers/:id/documents', async (req, res) => {
+  const d = await User.findOne({ _id: req.params.id, role: 'DRIVER' });
+  if (!d) throw new HttpError(404, 'Driver not found');
+  res.json({ driver: d.toPublic(), required: verification.REQUIRED, documents: await verification.listDocuments(d._id) });
+});
+
+/** GET /api/admin/documents/:docId/image */
+router.get('/documents/:docId/image', async (req, res) => {
+  const doc = await DriverDocument.findById(req.params.docId).select('+image');
+  if (!doc) throw new HttpError(404, 'Document not found');
+  res.set('Cache-Control', 'private, no-store').type(doc.mime).send(doc.image);
+});
+
+/** POST /api/admin/drivers/:id/reject  { note, rejectTypes?: ['DL', ...] } */
+router.post('/drivers/:id/reject', async (req, res) => {
+  const note = String(req.body?.note || '').trim();
+  if (!note) throw new HttpError(400, 'Write a reason so the driver knows what to fix');
+  const types = (Array.isArray(req.body?.rejectTypes) ? req.body.rejectTypes : []).filter((t) =>
+    DriverDocument.DOC_TYPES.includes(t)
+  );
+  const d = await verification.rejectDriver(req.params.id, note, types);
+  if (!d) throw new HttpError(404, 'Driver not found');
+  getIO()?.in(`user:${d._id}`).emit('verification_changed', { status: 'REJECTED', note });
+  res.json({ item: d.toPublic() });
+});
+
+/** POST /api/admin/drivers/:id/extend-pass  { days } */
+router.post('/drivers/:id/extend-pass', async (req, res) => {
+  const days = Number(req.body?.days);
+  if (!(days > 0 && days <= 365)) throw new HttpError(400, 'days must be 1-365');
+  res.json({ item: (await extendPass(req.params.id, days)).toPublic() });
+});
+
+/* -------------------------- Vehicle changes -------------------------- */
+
+router.get('/vehicle-changes', async (req, res) => {
+  const filter = req.query.status ? { status: req.query.status } : {};
+  const items = await VehicleChangeRequest.find(filter)
+    .select('-rcImage')
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .populate('driverId', 'name phone vehicleType vehicleNumber')
+    .lean();
+  const withRc = await VehicleChangeRequest.find({ _id: { $in: items.map((i) => i._id) }, rcImage: { $exists: true } }).select('_id');
+  const has = new Set(withRc.map((r) => String(r._id)));
+  for (const it of items) it.hasRc = has.has(String(it._id));
+  res.json({ items });
+});
+
+router.get('/vehicle-changes/:id/rc', async (req, res) => {
+  const r = await VehicleChangeRequest.findById(req.params.id).select('+rcImage');
+  if (!r?.rcImage) throw new HttpError(404, 'No RC photo');
+  res.set('Cache-Control', 'private, no-store').type(r.rcMime).send(r.rcImage);
+});
+
+/** Approve: the driver's vehicle type/number change; a new RC photo replaces the old one. */
+router.post('/vehicle-changes/:id/approve', async (req, res) => {
+  const r = await VehicleChangeRequest.findOne({ _id: req.params.id, status: 'PENDING' }).select('+rcImage');
+  if (!r) throw new HttpError(409, 'Request already reviewed');
+  const busy = await Ride.exists({ driverId: r.driverId, status: { $in: Ride.ACTIVE_STATUSES } });
+  if (busy) throw new HttpError(409, 'The driver is on a trip right now. Try again after it ends.');
+  const set = { vehicleType: r.vehicleType, vehicleNumber: r.vehicleNumber, isOnline: false };
+  if (r.vehicleType !== 'TOTO_SHARING') set.assignedRouteId = null;
+  const d = await User.findOneAndUpdate({ _id: r.driverId, role: 'DRIVER' }, { $set: set }, { new: true });
+  if (!d) throw new HttpError(404, 'Driver not found');
+  if (r.rcImage) {
+    await DriverDocument.findOneAndUpdate(
+      { driverId: r.driverId, type: 'RC' },
+      { $set: { image: r.rcImage, mime: r.rcMime, size: r.rcImage.length, status: 'APPROVED', note: '', reviewedAt: new Date() } },
+      { upsert: true }
+    );
+  }
+  r.status = 'APPROVED';
+  r.reviewedAt = new Date();
+  await r.save();
+  getIO()?.in(`user:${d._id}`).emit('vehicle_changed', { vehicleType: d.vehicleType, vehicleNumber: d.vehicleNumber });
+  res.json({ ok: true, driver: d.toPublic() });
+});
+
+router.post('/vehicle-changes/:id/reject', async (req, res) => {
+  const r = await VehicleChangeRequest.findOneAndUpdate(
+    { _id: req.params.id, status: 'PENDING' },
+    { $set: { status: 'REJECTED', note: String(req.body?.note || ''), reviewedAt: new Date() } },
+    { new: true }
+  ).select('-rcImage');
+  if (!r) throw new HttpError(409, 'Request already reviewed');
+  res.json({ request: r });
+});
+
+/* ------------------------------ Settings ----------------------------- */
+
+const UPI_RE = /^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/;
+
+router.get('/settings', async (_req, res) => res.json({ settings: await getSettings() }));
+
+/** PUT /api/admin/settings  { companyUpiId, companyUpiName, supportWhatsApp } */
+router.put('/settings', async (req, res) => {
+  const b = req.body || {};
+  const patch = {};
+  if (b.companyUpiId !== undefined) {
+    const v = String(b.companyUpiId).trim();
+    if (!UPI_RE.test(v)) throw new HttpError(400, 'Enter a valid UPI ID, e.g. yourname@okaxis');
+    patch.companyUpiId = v;
+  }
+  if (b.companyUpiName !== undefined) {
+    const v = String(b.companyUpiName).trim();
+    if (v.length < 2) throw new HttpError(400, 'Enter the account holder name shown in UPI apps');
+    patch.companyUpiName = v.slice(0, 60);
+  }
+  if (b.supportWhatsApp !== undefined) {
+    let v = String(b.supportWhatsApp).replace(/\D/g, '');
+    if (v.length === 10) v = '91' + v;
+    if (!/^91[6-9]\d{9}$/.test(v)) throw new HttpError(400, 'Enter a valid 10-digit WhatsApp number');
+    patch.supportWhatsApp = v;
+  }
+  res.json({ settings: await updateSettings(patch) });
+});
+
+/* --------------------------- Pass requests --------------------------- */
+
+router.get('/pass-requests', async (req, res) => {
+  const filter = req.query.status ? { status: req.query.status } : {};
+  const items = await PassRequest.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .populate('driverId', 'name phone vehicleNumber vehicleType passExpiryDate')
+    .lean();
+  res.json({ items });
+});
+
+router.post('/pass-requests/:id/approve', async (req, res) => {
+  const pr = await PassRequest.findOneAndUpdate(
+    { _id: req.params.id, status: 'PENDING' },
+    { $set: { status: 'APPROVED', reviewedAt: new Date() } },
+    { new: true }
+  );
+  if (!pr) throw new HttpError(409, 'Request already reviewed');
+  const d = await extendPass(pr.driverId, config.passPlans[pr.plan].days);
+  res.json({ request: pr, driver: d.toPublic() });
+});
+
+router.post('/pass-requests/:id/reject', async (req, res) => {
+  const pr = await PassRequest.findOneAndUpdate(
+    { _id: req.params.id, status: 'PENDING' },
+    { $set: { status: 'REJECTED', reviewedAt: new Date() } },
+    { new: true }
+  );
+  if (!pr) throw new HttpError(409, 'Request already reviewed');
+  res.json({ request: pr });
+});
+
+/* ------------------------------- Users ------------------------------- */
+
+router.get('/users', async (req, res) => {
+  const filter = {};
+  const { role, q, flag } = req.query;
+  if (role) filter.role = role;
+  if (flag === 'blocked') filter.isBlocked = true;
+  if (flag === 'penalty') filter.pendingPenalty = { $gt: 0 };
+  if (q) {
+    const re = new RegExp(escapeRe(String(q)), 'i');
+    filter.$or = [{ name: re }, { phone: re }];
+  }
+  const items = await User.find(filter).sort({ createdAt: -1 }).limit(500).lean();
+  res.json({ items });
+});
+
+router.patch('/users/:id/block', async (req, res) => {
+  const isBlocked = truthy(req.body?.isBlocked ?? true);
+  if (isBlocked && String(req.params.id) === String(req.user._id)) throw new HttpError(400, 'You cannot block yourself');
+  const set = isBlocked ? { isBlocked, isOnline: false } : { isBlocked };
+  const u = await User.findByIdAndUpdate(req.params.id, { $set: set }, { new: true });
+  if (!u) throw new HttpError(404, 'User not found');
+  if (isBlocked) getIO()?.in(`user:${u._id}`).disconnectSockets(true);
+  res.json({ item: u.toPublic() });
+});
+
+router.post('/users/:id/clear-penalty', async (req, res) => {
+  const u = await User.findByIdAndUpdate(
+    req.params.id,
+    {
+      $set: { pendingPenalty: 0, penaltyDriverUpi: '', penaltyDriverId: null, penaltyRideId: null, penaltyPaidClaimedAt: null },
+    },
+    { new: true }
+  );
+  if (!u) throw new HttpError(404, 'User not found');
+  res.json({ item: u.toPublic() });
+});
+
+/** POST /api/admin/users/:id/reset-password  { password } — used for WhatsApp "forgot password" support. */
+router.post('/users/:id/reset-password', async (req, res) => {
+  const pw = String(req.body?.password || '');
+  if (pw.length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
+  const u = await User.findById(req.params.id);
+  if (!u) throw new HttpError(404, 'User not found');
+  u.password = pw;
+  await u.save();
+  res.json({ ok: true });
+});
+
+/* ------------------------------- Rides ------------------------------- */
+
+/* --------------------------- Place requests --------------------------- */
+
+router.get('/place-requests', async (req, res) => {
+  const filter = { status: req.query.status || 'PENDING' };
+  const items = await PlaceRequest.find(filter)
+    .sort({ votes: -1, createdAt: -1 })
+    .limit(300)
+    .populate('requestedBy.userId', 'name phone role')
+    .lean();
+  res.json({ items });
+});
+
+async function tellRequesters(pr, title, body) {
+  const users = await User.find({ _id: { $in: pr.requestedBy.map((r) => r.userId) } });
+  for (const u of users) {
+    emitToUser(u._id, 'place_request_update', { requestId: String(pr._id), status: pr.status, name: pr.name });
+    sendPush(u, { title, body, data: { type: 'PLACE_REQUEST', requestId: String(pr._id) } });
+  }
+}
+
+/** POST /api/admin/place-requests/:id/approve { name?, bnName?, zone, lat?, lng?, isPopular? } */
+router.post('/place-requests/:id/approve', async (req, res) => {
+  const pr = await PlaceRequest.findById(req.params.id);
+  if (!pr) throw new HttpError(404, 'Request not found');
+  if (pr.status !== 'PENDING') throw new HttpError(409, 'Already reviewed');
+  const b = req.body || {};
+  const name = String(b.name || pr.name).trim();
+  const zone = String(b.zone || pr.zone || '').trim();
+  if (!zone) throw new HttpError(400, 'Choose a zone for this place');
+  const lat = Number(b.lat ?? pr.lat);
+  const lng = Number(b.lng ?? pr.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(400, 'Invalid location');
+  if (await Landmark.exists({ zone, name })) throw new HttpError(409, 'A landmark with this name already exists in that zone');
+  const lm = await Landmark.create({
+    name,
+    bnName: String(b.bnName ?? pr.bnName ?? '').trim(),
+    zone,
+    lat,
+    lng,
+    isPopular: truthy(b.isPopular),
+    isActive: true,
+  });
+  pr.status = 'APPROVED';
+  pr.landmarkId = lm._id;
+  pr.name = name;
+  pr.zone = zone;
+  pr.reviewedAt = new Date();
+  await pr.save();
+  await tellRequesters(pr, 'Place added • নতুন জায়গা যোগ হয়েছে', `"${name}" is now in the location list. Thank you!`);
+  res.json({ request: pr, landmark: lm });
+});
+
+router.post('/place-requests/:id/reject', async (req, res) => {
+  const pr = await PlaceRequest.findOneAndUpdate(
+    { _id: req.params.id, status: 'PENDING' },
+    { $set: { status: 'REJECTED', reviewNote: String(req.body?.note || '').slice(0, 200), reviewedAt: new Date() } },
+    { new: true }
+  );
+  if (!pr) throw new HttpError(404, 'Request not found or already reviewed');
+  await tellRequesters(pr, 'Place request • জায়গার অনুরোধ', `"${pr.name}" could not be added.${pr.reviewNote ? ' ' + pr.reviewNote : ''}`);
+  res.json({ request: pr });
+});
+
+router.get('/rides', async (req, res) => {
+  const filter = {};
+  if (req.query.status === 'active') filter.status = { $in: ['BIDDING', ...Ride.ACTIVE_STATUSES] };
+  else if (req.query.status === 'parcel') filter.serviceType = 'PARCEL';
+  else if (req.query.status) filter.status = req.query.status;
+  const items = await Ride.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(Math.min(Number(req.query.limit) || 100, 500))
+    .select('-bids -notifiedDriverIds -declinedByDriverIds')
+    .populate('riderId', 'name phone')
+    .populate('driverId', 'name phone vehicleNumber')
+    .lean();
+  res.json({ items });
+});
+
+router.post('/rides/:id/cancel', async (req, res) => {
+  res.json(await rides.cancelRide(req.user, { rideId: req.params.id, reason: req.body?.reason || 'Cancelled by admin' }));
+});
+
+module.exports = router;

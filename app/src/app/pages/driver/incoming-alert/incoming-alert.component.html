@@ -1,0 +1,87 @@
+<ion-content [fullscreen]="true">
+  <div class="screen">
+    <div class="head">
+      <span class="badge">{{ alert.serviceType === 'PARCEL' ? '📦' : '🔔' }} {{ (alert.serviceType === 'PARCEL' ? 'parcel.newJob' : 'alert.newRide') | t }}</span>
+      <button class="x" (click)="skip()" aria-label="Skip"><ion-icon name="close-outline"></ion-icon></button>
+    </div>
+
+    @if (!waitingUntil()) {
+      <og-countdown-bar [until]="alert.alertExpiresAt" [total]="config.config().driverAlertSec" [thick]="true" (expired)="onAlertTimeout()"></og-countdown-bar>
+    }
+
+    <div class="fare-box">
+      <div class="fare">₹{{ fare() }}</div>
+      <div class="tags">
+        <span>{{ vehicleMeta(alert.vehicleType).emoji }} {{ i18n.vehicle(alert.vehicleType) }}</span>
+        @if (alert.serviceType === 'PARCEL') {
+          <span class="parcel">📦 {{ 'svc.parcel' | t }}@if (alert.parcel?.itemType) { • {{ ('parcel.item.' + alert.parcel!.itemType) | t }} }</span>
+        }
+        @if (alert.scheduledAt) {
+          <span class="sched">🗓️ {{ 'sched.tag' | t }}</span>
+        }
+        <span>{{ (alert.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</span>
+        @if (alert.vehicleType === 'TOTO_SHARING') {
+          <span class="seat">🪑 {{ 'share.driverTag' | t }}</span>
+        }
+        @if (alert.hasExactPickup) {
+          <span class="gps">📍 {{ 'alert.exact' | t }}</span>
+        }
+        @if (alert.isNightSurge) {
+          <span class="night"><ion-icon name="moon-outline"></ion-icon> +20%</span>
+        }
+      </div>
+    </div>
+
+    @if (alert.distanceToPickupKm !== null) {
+      <div class="away">📍 {{ 'alert.toPickup' | t: { km: alert.distanceToPickupKm } }}</div>
+    }
+
+    <div class="route">
+      <div class="stop">
+        <span class="g">●</span>
+        <div>
+          <small>{{ 'home.pickup' | t }}</small>
+          <b>{{ i18n.lm(alert.pickup) }}</b>
+          <span class="zone">{{ alert.pickup.zone }}</span>
+        </div>
+      </div>
+      @if (alert.landmarkNote) {
+        <div class="note">📝 {{ alert.landmarkNote }}</div>
+      }
+      <div class="stop">
+        <span class="r">■</span>
+        <div>
+          <small>{{ 'home.drop' | t }}</small>
+          <b>{{ i18n.lm(alert.drop) }}</b>
+          <span class="zone">{{ alert.drop.zone }}</span>
+        </div>
+      </div>
+      <div class="trip">🛣️ {{ alert.distanceKm }} km {{ 'alert.trip' | t }} • 👤 {{ alert.riderName }} <ion-icon name="star"></ion-icon> {{ alert.riderRating }}</div>
+    </div>
+
+    <div class="spacer"></div>
+
+    @if (waitingUntil(); as until) {
+      <div class="waiting">
+        <ion-spinner name="dots"></ion-spinner>
+        <div>{{ 'alert.waiting' | t: { amount: sentAmount() } }}</div>
+        <og-countdown-bar [until]="until" [total]="config.config().counterBidSec" (expired)="onBidTimeout()"></og-countdown-bar>
+      </div>
+    } @else {
+      <div class="counters">
+        @for (inc of increments; track inc) {
+          <button (click)="counter(inc)" [disabled]="!!busy()">
+            @if (busy() === 'c' + inc) { <ion-spinner name="crescent"></ion-spinner> } @else { +₹{{ inc }} }
+          </button>
+        }
+      </div>
+      <button class="accept" (click)="accept()" [disabled]="!!busy()">
+        @if (busy() === 'accept') {
+          <ion-spinner name="crescent"></ion-spinner>
+        } @else {
+          {{ 'alert.accept' | t }} ₹{{ fare() }}
+        }
+      </button>
+    }
+  </div>
+</ion-content>
