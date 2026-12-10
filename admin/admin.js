@@ -121,6 +121,27 @@
   }
   $('#logout').addEventListener('click', logout);
 
+  /** Admin changes their own password (current password required). */
+  $('#change-pw').addEventListener('click', async () => {
+    const form = await modal(
+      'Change my password',
+      `<label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+       <label>New password (min 6 characters)<input name="next" type="password" required minlength="6" autocomplete="new-password"></label>
+       <label>Confirm new password<input name="confirm" type="password" required minlength="6" autocomplete="new-password"></label>`,
+      'Change password'
+    );
+    if (!form || form === 'rejected') return;
+    const f = new FormData(form);
+    if (String(f.get('next')).length < 6) return toast('New password must be at least 6 characters', true);
+    if (f.get('next') !== f.get('confirm')) return toast('New passwords do not match', true);
+    try {
+      await api('POST', '/api/auth/change-password', { currentPassword: f.get('current'), newPassword: f.get('next') });
+      toast('Password changed. Use the new password next time you log in.');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
   /* ----------------------------- navigation ---------------------------- */
 
   const TITLES = {
