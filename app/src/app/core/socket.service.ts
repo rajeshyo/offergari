@@ -55,10 +55,11 @@ export class SocketService {
   }
 
   /** Emit with acknowledgement; rejects with ApiError when the server replies ok:false. */
-  emit<T = Record<string, unknown>>(event: string, payload: unknown, timeoutMs = 12000): Promise<T> {
+  async emit<T = Record<string, unknown>>(event: string, payload: unknown, timeoutMs = 12000): Promise<T> {
+    // On a slow network / a waking server the socket may still be connecting: wait for it briefly.
+    if (!(await this.waitConnected(20000))) throw new ApiError('Connecting to server… please try again in a moment');
     return new Promise((resolve, reject) => {
-      if (!this.socket?.connected) return reject(new ApiError('Connecting… please try again in a moment'));
-      this.socket
+      this.socket!
         .timeout(timeoutMs)
         .emit(event, payload, (err: Error | null, res: { ok: boolean; error?: string; code?: string } & T) => {
           this.zone.run(() => {
@@ -67,6 +68,24 @@ export class SocketService {
             resolve(res);
           });
         });
+    });
+  }
+
+  /** Resolves true once the socket is connected (false after timeoutMs or with no socket). */
+  private waitConnected(timeoutMs: number): Promise<boolean> {
+    const s = this.socket;
+    if (!s) return Promise.resolve(false);
+    if (s.connected) return Promise.resolve(true);
+    if (!s.active) s.connect();
+    return new Promise((resolve) => {
+      const done = (ok: boolean) => {
+        clearTimeout(timer);
+        s.off('connect', onConnect);
+        resolve(ok);
+      };
+      const onConnect = () => done(true);
+      const timer = setTimeout(() => done(s.connected), timeoutMs);
+      s.on('connect', onConnect);
     });
   }
 
