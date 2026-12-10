@@ -1,4 +1,5 @@
 /** Express application (HTTP only — Socket.IO is attached in index.js). */
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
@@ -56,6 +57,14 @@ function createApp() {
   app.use('/admin', express.static(path.join(__dirname, '..', '..', 'admin')));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // Rider / driver web app (prebuilt into /web by `npm run web:publish` in app/). Any other GET path
+  // returns index.html so deep links like /rider or /driver work.
+  const webDir = path.join(__dirname, '..', '..', 'web');
+  if (fs.existsSync(path.join(webDir, 'index.html'))) {
+    app.use(express.static(webDir, { index: 'index.html', maxAge: '1h' }));
+    app.get(/^\/(?!api\/|admin|socket\.io).*/, (_req, res) => res.sendFile(path.join(webDir, 'index.html')));
+  }
   app.use(errorHandler);
   return app;
 }

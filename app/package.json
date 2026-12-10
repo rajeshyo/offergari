@@ -12,7 +12,8 @@
     "android:open": "npx cap open android",
     "android:run": "node scripts/firebase-flag.js && ng build --configuration production && npx cap run android",
     "assets": "npx @capacitor/assets generate --android",
-    "android:prod": "node scripts/android-prod.js"
+    "android:prod": "node scripts/android-prod.js",
+    "web:publish": "node scripts/web-publish.js"
   },
   "dependencies": {
     "@angular/animations": "^21.2.0",
