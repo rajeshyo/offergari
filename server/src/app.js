@@ -15,7 +15,10 @@ function corsOrigin(origin, cb) {
   if (NATIVE_ORIGINS.includes(origin) || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
     return cb(null, true);
   }
-  if (config.env !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
+  // Local dev (ng serve on any port) and the Netlify website (incl. deploy previews). The API uses
+  // bearer tokens, not cookies, so these origins cannot act for a user without their token.
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
+  if (/^https:\/\/([a-z0-9-]+--)?[a-z0-9-]+\.netlify\.app$/.test(origin)) return cb(null, true);
   return cb(null, false);
 }
 
