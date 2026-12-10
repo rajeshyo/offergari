@@ -15,12 +15,17 @@ const stringify = (data = {}) =>
 
 /**
  * @param {{_id:any, fcmToken?:string}} user
- * @param {{title:string, body:string, data?:object, urgent?:boolean, ttlSec?:number}} msg
+ * @param {{title?:string, body?:string, data?:object, urgent?:boolean, ttlSec?:number, dataOnly?:boolean}} msg
  */
-async function sendPush(user, { title, body, data, urgent = false, ttlSec = 60 }) {
+async function sendPush(user, { title, body, data, urgent = false, ttlSec = 60, dataOnly = false }) {
   const messaging = getMessaging();
   if (!messaging || !user?.fcmToken) return false;
   try {
+    if (dataOnly) {
+      // The app draws this one itself (full-screen ringing ride request), even when it is closed.
+      await messaging.send({ token: user.fcmToken, data: stringify(data), android: { priority: 'high', ttl: ttlSec * 1000 } });
+      return true;
+    }
     await messaging.send({
       token: user.fcmToken,
       notification: { title, body },

@@ -70,11 +70,7 @@ npm install
 npm run dev:memory
 ```
 
-| Login | Phone | Password |
-|---|---|---|
-| Admin (http://localhost:4000/admin) | 9000000000 | admin1234 |
-| Rider | 9000000001 | demo1234 |
-| Driver (verified BIKE, near Axis Mall) | 9000000002 | demo1234 |
+
 
 **Option B: real MongoDB (local or Atlas).**
 

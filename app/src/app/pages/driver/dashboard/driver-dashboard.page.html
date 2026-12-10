@@ -34,6 +34,8 @@
       }
     </div>
 
+    <og-alert-setup></og-alert-setup>
+
     @if (user() && !user()!.isVerified) {
       <div class="verify" [class]="'verify ' + (data()?.verification?.status ?? user()!.verificationStatus ?? 'NOT_SUBMITTED')">
         <div class="v-head">

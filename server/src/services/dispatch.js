@@ -12,6 +12,7 @@ const { User, Ride, Route } = require('../models');
 const { haversineKm, boundingBox, round } = require('../utils/geo');
 const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('./notify');
+const { rideAlertData } = require('./rideAlertPush');
 
 const ACTIVE = Ride.ACTIVE_STATUSES;
 
@@ -104,17 +105,7 @@ function alertPayload(ride, rider, distanceToPickupKm) {
 function alertDriver(driver, ride, rider, distanceToPickupKm) {
   const payload = alertPayload(ride, rider, distanceToPickupKm);
   emitToUser(driver._id, 'incoming_ride_alert', payload);
-  const away = distanceToPickupKm != null ? ` • ${distanceToPickupKm} km away` : '';
-  sendPush(driver, {
-    title:
-      ride.serviceType === 'PARCEL'
-        ? `New parcel ₹${ride.offeredFare} • নতুন পার্সেল`
-        : `New ride ₹${ride.offeredFare} • নতুন রাইড`,
-    body: `${ride.pickupLandmark.name} → ${ride.dropLandmark.name}${away}`,
-    data: { type: 'RIDE_ALERT', rideId: payload.rideId },
-    urgent: true,
-    ttlSec: config.driverAlertSec,
-  });
+  sendPush(driver, { data: rideAlertData(payload), dataOnly: true, ttlSec: config.driverAlertSec });
   return payload;
 }
 

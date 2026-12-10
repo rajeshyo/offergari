@@ -11,6 +11,20 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   'splash.foot': { en: 'OfferGari • Made with ❤ in Kolkata', bn: 'OfferGari • কলকাতায় ❤ দিয়ে তৈরি' },
   'active.sos': { en: 'SOS', bn: 'জরুরি' },
 
+  // ---- full-screen ride request setup (driver) ----
+  'alertSetup.title': { en: 'Turn on full-screen ride alerts', bn: 'ফুল-স্ক্রিন রাইড অ্যালার্ট চালু করুন' },
+  'alertSetup.body': {
+    en: 'So new ride requests ring loudly and open on the full screen, even on the lock screen and when OfferGari is closed. Tap each button and allow it.',
+    bn: 'যাতে নতুন রাইডের অনুরোধ জোরে বাজে আর পুরো স্ক্রিনে খোলে, লক স্ক্রিনে ও অ্যাপ বন্ধ থাকলেও। প্রতিটি বোতাম চেপে অনুমতি দিন।',
+  },
+  'alertSetup.notifications': { en: 'Allow notifications', bn: 'নোটিফিকেশন চালু করুন' },
+  'alertSetup.fullScreen': { en: 'Allow full-screen alerts', bn: 'ফুল-স্ক্রিন অ্যালার্ট চালু করুন' },
+  'alertSetup.battery': { en: 'Allow running in background', bn: 'ব্যাকগ্রাউন্ডে চলার অনুমতি দিন' },
+  'alertSetup.lockScreen': {
+    en: 'Phone settings: turn on "Show on lock screen" & "Autostart"',
+    bn: 'ফোন সেটিংস: "লক স্ক্রিনে দেখান" ও "অটোস্টার্ট" চালু করুন',
+  },
+
   // ---- app update / download ----
   'update.title': { en: 'New update available', bn: 'নতুন আপডেট এসেছে' },
   'update.version': { en: 'Version {v}', bn: 'ভার্সন {v}' },

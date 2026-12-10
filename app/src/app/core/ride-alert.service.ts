@@ -48,6 +48,8 @@ export class RideAlertService {
     this.subs.add(this.push.rideAlert$.subscribe(() => void this.fetchOpen()));
     this.subs.add(this.socket.reconnected$.subscribe(() => void this.fetchOpen()));
     App.addListener('resume', () => void this.fetchOpen()).catch(() => undefined);
+    // Opened from a ride-request notification / full-screen alert while the app was closed.
+    void this.fetchOpen();
   }
 
   stop(): void {

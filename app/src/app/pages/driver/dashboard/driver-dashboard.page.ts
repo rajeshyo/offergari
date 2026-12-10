@@ -1,3 +1,4 @@
+import { AlertSetupComponent } from '../../../shared/alert-setup.component';
 import { AppDownloadComponent } from '../../../shared/app-download.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
@@ -94,6 +95,7 @@ interface Dashboard {
     IonRefresherContent,
     TranslatePipe, OgDatePipe,
     AppDownloadComponent,
+    AlertSetupComponent,
     LogoComponent,
     LangToggleComponent,
     DocUploaderComponent,
