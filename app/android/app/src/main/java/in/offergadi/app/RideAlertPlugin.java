@@ -22,7 +22,7 @@ public class RideAlertPlugin extends Plugin {
         Context ctx = getContext();
         RideAlertMessagingService.ensureChannel(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        boolean fullScreen = Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent();
+        boolean fullScreen = true; // no full-screen takeover any more (Play Protect)
         boolean notifications = nm.areNotificationsEnabled();
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         boolean battery = pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
@@ -37,13 +37,7 @@ public class RideAlertPlugin extends Plugin {
     /** Android 14+: "Allow full screen notifications" page for OfferGari. */
     @PluginMethod
     public void openFullScreenSettings(PluginCall call) {
-        Intent i;
-        if (Build.VERSION.SDK_INT >= 34) {
-            i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getContext().getPackageName()));
-        } else {
-            i = appDetails();
-        }
-        start(i, call);
+        start(appDetails(), call);
     }
 
     /** Ask Android to stop killing OfferGari in the background (so requests arrive when closed). */

@@ -12,10 +12,10 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   'active.sos': { en: 'SOS', bn: 'জরুরি' },
 
   // ---- full-screen ride request setup (driver) ----
-  'alertSetup.title': { en: 'Turn on full-screen ride alerts', bn: 'ফুল-স্ক্রিন রাইড অ্যালার্ট চালু করুন' },
+  'alertSetup.title': { en: 'Turn on loud ride alerts', bn: 'জোরালো রাইড অ্যালার্ট চালু করুন' },
   'alertSetup.body': {
-    en: 'So new ride requests ring loudly and open on the full screen, even on the lock screen and when OfferGari is closed. Tap each button and allow it.',
-    bn: 'যাতে নতুন রাইডের অনুরোধ জোরে বাজে আর পুরো স্ক্রিনে খোলে, লক স্ক্রিনে ও অ্যাপ বন্ধ থাকলেও। প্রতিটি বোতাম চেপে অনুমতি দিন।',
+    en: 'So new ride requests ring loudly and show all details, even on the lock screen and when OfferGari is closed. Tap each button and allow it.',
+    bn: 'যাতে নতুন রাইডের অনুরোধ জোরে বাজে আর সব তথ্য দেখায়, লক স্ক্রিনে ও অ্যাপ বন্ধ থাকলেও। প্রতিটি বোতাম চেপে অনুমতি দিন।',
   },
   'alertSetup.notifications': { en: 'Allow notifications', bn: 'নোটিফিকেশন চালু করুন' },
   'alertSetup.fullScreen': { en: 'Allow full-screen alerts', bn: 'ফুল-স্ক্রিন অ্যালার্ট চালু করুন' },

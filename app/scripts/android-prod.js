@@ -5,8 +5,9 @@
  * updater sees a newer build. Output: ../OfferGari-v1.0.<code>.apk (upload this in Admin -> Android App)
  * and a copy at ../OfferGari.apk.
  *
- * Release-signed with android/offergari-release.jks (see android/keystore.properties). Keep both
- * files safe: updates only install over an APK signed with the same key.
+ * Signed with this PC's debug key (~/.android/debug.keystore), the key every installed OfferGari
+ * has, so updates install over it. Keep building on this PC (back up that file).
+ * android/offergari-release.jks is kept for a future Play Store release.
  */
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -31,9 +32,8 @@ run('npx ng build --configuration production');
 run('npx cap sync android');
 const androidDir = path.join(root, 'android');
 const gradlew = path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-if (!fs.existsSync(path.join(androidDir, 'keystore.properties'))) throw new Error('android/keystore.properties missing: the release signing key is needed');
-run(`"${gradlew}" assembleRelease`, androidDir);
-const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+run(`"${gradlew}" assembleDebug`, androidDir);
+const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
 const out = path.join(root, '..', `OfferGari-v${name}.apk`);
 fs.copyFileSync(apk, out);
 fs.copyFileSync(apk, path.join(root, '..', 'OfferGari.apk'));

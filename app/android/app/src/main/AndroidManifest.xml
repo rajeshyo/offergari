@@ -25,17 +25,8 @@
 
         </activity>
 
-        <!-- Full-screen ride request over the lock screen (like an incoming call) -->
-        <activity
-            android:name=".RideAlertActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="in.offergadi.app.ridealert"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:screenOrientation="portrait"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- "Ignore" on a ride-request notification -->
+        <receiver android:name=".RideAlertDismissReceiver" android:exported="false" />
 
         <!-- Our FCM service (extends Capacitor's) draws ride requests itself; replace the plugin's one -->
         <service
@@ -75,8 +66,6 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Ride requests: full screen over the lock screen (the activity turns the screen on itself) -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- In-app updater: install the newer OfferGari APK downloaded from our server -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
