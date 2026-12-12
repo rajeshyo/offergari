@@ -9,4 +9,5 @@ module.exports = {
   Setting: require('./Setting'),
   PlaceRequest: require('./PlaceRequest'),
   AppRelease: require('./AppRelease'),
+  RideFeedback: require('./RideFeedback'),
 };

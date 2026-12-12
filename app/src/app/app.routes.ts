@@ -29,6 +29,11 @@ export const routes: Routes = [
     canActivate: [roleGuard('RIDER')],
     loadComponent: () => import('./pages/rider/profile/rider-profile.page').then((m) => m.RiderProfilePage),
   },
+  {
+    path: 'rider/history',
+    canActivate: [roleGuard('RIDER')],
+    loadComponent: () => import('./pages/history/ride-history.page').then((m) => m.RideHistoryPage),
+  },
   // ---- Driver ----
   {
     path: 'driver',
@@ -44,6 +49,11 @@ export const routes: Routes = [
     path: 'driver/trip/:id',
     canActivate: [roleGuard('DRIVER')],
     loadComponent: () => import('./pages/driver/trip/driver-trip.page').then((m) => m.DriverTripPage),
+  },
+  {
+    path: 'driver/history',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/history/ride-history.page').then((m) => m.RideHistoryPage),
   },
   // ---- Terms / privacy (no login needed) ----
   {

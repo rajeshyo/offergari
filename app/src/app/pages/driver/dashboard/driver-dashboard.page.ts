@@ -298,6 +298,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
       header: `${this.user()?.name} • ${this.user()?.vehicleNumber}`,
       buttons: [
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => this.openProfile() },
+        { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/driver/history') },
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },

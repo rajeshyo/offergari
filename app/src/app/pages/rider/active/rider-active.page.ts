@@ -1,3 +1,4 @@
+import { RateDriverComponent } from '../../../shared/rate-driver.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -231,21 +232,16 @@ export class RiderActivePage implements OnInit, OnDestroy {
     await this.router.navigateByUrl('/rider', { replaceUrl: true });
   }
 
+  /** 5 stars (each tap updates the driver's rating) + optional feedback for the admin; Skip always works. */
   private async rate(r: Ride) {
-    const a = await this.alerts.create({
-      header: this.i18n.t('active.rateTitle', { name: r.driver?.name }),
-      inputs: [5, 4, 3, 2, 1].map((n) => ({ type: 'radio' as const, label: '★'.repeat(n) + '☆'.repeat(5 - n), value: n, checked: n === 5 })),
-      buttons: [
-        { text: this.i18n.t('common.skip'), role: 'cancel' },
-        { text: this.i18n.t('common.submit'), role: 'confirm' },
-      ],
+    const m = await this.modal.create({
+      component: RateDriverComponent,
+      componentProps: { rideId: r._id, driverName: r.driver?.name ?? '', vehicleType: r.vehicleType },
+      backdropDismiss: false,
     });
-    await a.present();
-    const { role, data } = await a.onDidDismiss();
-    if (role === 'confirm' && data?.values) {
-      await this.api.post(`/api/rides/${r._id}/rate`, { rating: data.values }).catch(() => undefined);
-      await this.ui.toast(this.i18n.t('active.thanks'), 'success');
-    }
+    await m.present();
+    const { role } = await m.onDidDismiss();
+    if (role === 'done') await this.ui.toast(this.i18n.t('active.thanks'), 'success');
   }
 
   private async onCancelled(r: Ride) {

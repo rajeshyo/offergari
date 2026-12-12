@@ -155,6 +155,7 @@
     landmarks: 'Zones & landmarks',
     routes: 'Toto sharing routes',
     rides: 'Rides',
+    feedback: 'Rider feedback about drivers',
     apk: 'Android app (APK) releases',
   };
   const LOADERS = {
@@ -168,6 +169,7 @@
     landmarks: loadLandmarks,
     routes: loadRoutes,
     rides: loadRides,
+    feedback: loadFeedback,
     apk: loadApk,
   };
 
@@ -227,6 +229,7 @@
     $('#badge-passes').textContent = s.pendingPasses || '';
     $('#badge-vehicles').textContent = s.vehicleChanges || '';
     $('#badge-places').textContent = s.pendingPlaces || '';
+    $('#badge-feedback').textContent = s.newFeedback || '';
     const { items } = await api('GET', '/api/admin/rides?status=active&limit=50');
     renderRides($('#live-rides'), items, 'No live rides right now');
   }
@@ -356,7 +359,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     state.vcStatus = b.dataset.status;
-    $('#vc-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $$('#vc-tabs button').forEach((x) => x.classList.toggle('on', x === b));
     loadVehicleChanges();
   });
 
@@ -424,11 +427,71 @@
     loadPlaceRequests();
   }
 
+  /* ---------------------------- rider feedback --------------------------- */
+
+  const FB_TAGS = {
+    NO_HELMET: ['No helmet given', 'red'],
+    NOT_CLEAN: ['Vehicle not clean', 'red'],
+    RUDE: ['Driver was rude', 'red'],
+    RASH_DRIVING: ['Rash / unsafe driving', 'red'],
+    LATE: ['Came late', 'yellow'],
+    EXTRA_MONEY: ['Asked for extra money', 'red'],
+    WRONG_ROUTE: ['Wrong / long route', 'yellow'],
+    PHONE_WHILE_DRIVING: ['Phone while driving', 'red'],
+    SMOKING_ALCOHOL: ['Smoking / alcohol smell', 'red'],
+    VEHICLE_DIFFERENT: ['Different vehicle / number', 'red'],
+    GOOD_DRIVING: ['Safe, smooth driving', 'green'],
+    POLITE: ['Polite driver', 'green'],
+    CLEAN_VEHICLE: ['Clean vehicle', 'green'],
+    ON_TIME: ['On time', 'green'],
+  };
+  state.fbStatus = 'NEW';
+  state.fbProblem = '1';
+  const stars = (n) => (n ? `<span class="stars" title="${n} of 5">${'★'.repeat(n)}<span class="muted">${'★'.repeat(5 - n)}</span></span>` : '<span class="muted small">not rated</span>');
+
+  async function loadFeedback() {
+    const qs = new URLSearchParams({ status: state.fbStatus, problem: state.fbProblem, q: $('#fb-q').value.trim() });
+    const { items } = await api('GET', `/api/admin/feedback?${qs}`);
+    state.feedback = items;
+    table(
+      $('#fb-table'),
+      ['When', 'Rating', 'Feedback', 'Rider', 'Driver', 'Trip', 'Status'],
+      items.map((f) => {
+        const tags = (f.tags || []).map((t) => `<span class="tag ${(FB_TAGS[t] || [])[1] || ''}">${esc((FB_TAGS[t] || [t])[0])}</span>`).join(' ');
+        const r = f.ride || {};
+        return `<tr>
+          <td class="small">${fmtDate(f.createdAt)}</td>
+          <td>${stars(f.rating)}</td>
+          <td style="max-width:340px">${tags || ''}${f.comment ? `<div class="small" style="margin-top:6px;white-space:pre-wrap">"${esc(f.comment)}"</div>` : ''}</td>
+          <td class="small"><b>${esc(f.rider?.name)}</b><br>${esc(f.rider?.phone)}</td>
+          <td class="small"><b>${esc(f.driver?.name)}</b><br>${esc(f.driver?.phone)}<br>${esc(f.driver?.vehicleNumber)}</td>
+          <td class="small">${esc(r.pickup)} → ${esc(r.drop)}<br>${esc(r.vehicleType)}${r.serviceType === 'PARCEL' ? ' • parcel' : ''} • ₹${esc(r.fare)} • ${esc(r.paymentMode)}${r.distanceKm ? ` • ${esc(r.distanceKm)} km` : ''}<br><span class="muted">${fmtDate(r.startedAt)} – ${fmtDate(r.completedAt)}</span></td>
+          <td>${
+            f.status === 'NEW'
+              ? `<button class="btn sm ok" data-act="fb-review" data-id="${f._id}">Mark reviewed</button>`
+              : `<span class="tag green">reviewed</span>${f.adminNote ? `<br><span class="small muted">${esc(f.adminNote)}</span>` : ''}<br><span class="small muted">${fmtDate(f.reviewedAt)}</span>`
+          }</td></tr>`;
+      }),
+      'No feedback here'
+    );
+    if (state.fbStatus === 'NEW' && state.fbProblem === '1' && !$('#fb-q').value.trim()) $('#badge-feedback').textContent = items.length || '';
+  }
+
+  $('#fb-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.fbStatus = b.dataset.status;
+    state.fbProblem = b.dataset.problem;
+    $$('#fb-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadFeedback();
+  });
+  $('#fb-q').addEventListener('input', debounce(() => loadFeedback()));
+
   $('#pr-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     state.prStatus = b.dataset.status;
-    $('#pr-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $$('#pr-tabs button').forEach((x) => x.classList.toggle('on', x === b));
     loadPlaceRequests();
   });
 
@@ -849,6 +912,13 @@
           await api('DELETE', `/api/admin/app-releases/${id}`);
           toast('Release deleted');
           break;
+        case 'fb-review': {
+          const note = prompt('Note for the record (optional), e.g. "Called driver, warned about helmet"', '');
+          if (note === null) return;
+          await api('POST', `/api/admin/feedback/${id}/review`, { note });
+          toast('Marked reviewed');
+          break;
+        }
         case 'ride-cancel':
           if (!confirm('Force-cancel this ride? Both parties will be notified.')) return;
           await api('POST', `/api/admin/rides/${id}/cancel`, { reason: 'Cancelled by admin' });

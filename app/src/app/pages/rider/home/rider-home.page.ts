@@ -38,6 +38,7 @@ import {
   removeOutline,
   searchOutline,
   squareOutline,
+  timeOutline,
   walletOutline,
 } from 'ionicons/icons';
 import { ApiService } from '../../../core/api.service';
@@ -195,6 +196,7 @@ export class RiderHomePage {
       documentTextOutline,
       shieldCheckmarkOutline,
       locationOutline,
+      timeOutline,
     });
     // A scheduled booking became a live search (about 10 minutes before its time).
     this.socket
@@ -502,6 +504,7 @@ export class RiderHomePage {
       header: this.session.user()?.name,
       buttons: [
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => void this.router.navigateByUrl('/rider/profile') },
+        { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/rider/history') },
         { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },

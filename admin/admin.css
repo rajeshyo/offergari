@@ -118,3 +118,7 @@ dialog:has(.doc-grid) { width: min(760px, calc(100vw - 32px)); }
 /* settings */
 .settings-card { max-width: 520px; display: flex; flex-direction: column; gap: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
 .settings-actions { display: flex; align-items: center; gap: 12px; }
+
+/* Rider feedback */
+.stars { color: #facc15; font-size: 16px; letter-spacing: 1px; white-space: nowrap; }
+.stars .muted { color: #4b5563; }

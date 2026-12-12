@@ -17,6 +17,7 @@ const { haversineKm, round } = require('../utils/geo');
 const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('./notify');
 const dispatch = require('./dispatch');
+const history = require('./rideHistory');
 
 const ACTIVE = Ride.ACTIVE_STATUSES;
 const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber upiId photoUrl currentLat currentLng';
@@ -465,6 +466,7 @@ async function completeRide(actor, { rideId }) {
   if (!ride) throw new HttpError(409, 'Only a trip in progress can be completed');
   await User.updateMany({ _id: { $in: [ride.riderId, ride.driverId] } }, { $inc: { totalRides: 1 } });
   await broadcastStatus(ride);
+  history.pruneAfter(ride);
   return { ride: actor.role === 'DRIVER' ? await driverView(ride) : await riderView(ride) };
 }
 
@@ -546,27 +548,40 @@ async function cancelRide(actor, { rideId, reason = '' }) {
       data: { type: 'RIDE_CANCELLED', rideId: cancelled._id.toString() },
     });
   }
+  history.pruneAfter(cancelled);
   return { ride: actor.role === 'DRIVER' ? await driverView(cancelled) : await riderView(cancelled), penalty };
 }
 
-/** Rider rates the driver after a completed trip (running average). */
+/**
+ * Rider rates the driver after a completed trip (running average).
+ * Tapping a different star later replaces the earlier rating instead of counting twice.
+ */
 async function rateDriver(rider, { rideId, rating }) {
   const r = Math.round(Number(rating));
   if (!(r >= 1 && r <= 5)) throw new HttpError(400, 'Rating must be 1-5');
+  const before = await Ride.findOne({ _id: rideId, riderId: rider._id, status: 'COMPLETED' }).select('riderRating driverId');
+  if (!before) throw new HttpError(409, 'Ride already rated or not completed');
+  const old = before.riderRating;
+  if (old === r) return { ok: true, rating: r };
   const ride = await Ride.findOneAndUpdate(
-    { _id: rideId, riderId: rider._id, status: 'COMPLETED', riderRating: { $exists: false } },
+    { _id: rideId, riderId: rider._id, status: 'COMPLETED', riderRating: old === undefined ? { $exists: false } : old },
     { $set: { riderRating: r } },
     { new: true }
   );
-  if (!ride) throw new HttpError(409, 'Ride already rated or not completed');
+  if (!ride) throw new HttpError(409, 'Ride status changed, please refresh');
   const driver = await User.findById(ride.driverId);
   if (driver) {
     const count = driver.ratingCount || 0;
-    driver.rating = round((driver.rating * count + r) / (count + 1), 2);
-    driver.ratingCount = count + 1;
+    if (old === undefined || count === 0) {
+      driver.rating = round(((driver.rating ?? 5) * count + r) / (count + 1), 2);
+      driver.ratingCount = count + 1;
+    } else {
+      driver.rating = round(Math.min(5, Math.max(1, ((driver.rating ?? 5) * count - old + r) / count)), 2);
+    }
     await driver.save();
   }
-  return { ok: true };
+  await require('../models').RideFeedback.updateOne({ rideId: ride._id }, { $set: { rating: r } });
+  return { ok: true, rating: r };
 }
 
 /* ------------------------------------------------------------------ */
@@ -614,6 +629,7 @@ async function expireStaleSearches() {
     );
     if (!expired) continue;
     for (const id of expired.notifiedDriverIds) emitToUser(id, 'ride_taken', { rideId: expired._id.toString() });
+    history.pruneAfter(expired);
     emitToUser(expired.riderId, 'ride_expired', await riderView(expired));
   }
 }

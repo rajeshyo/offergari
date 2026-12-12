@@ -36,6 +36,7 @@
           <a data-view="landmarks">📍 Zones &amp; Landmarks</a>
           <a data-view="routes">🧭 Toto Routes</a>
           <a data-view="rides">🚕 Rides</a>
+          <a data-view="feedback">⭐ Rider Feedback <span class="pill" id="badge-feedback"></span></a>
           <a data-view="settings">⚙️ Payment Settings</a>
           <a data-view="apk">🤖 Android App</a>
         </nav>
@@ -164,6 +165,21 @@
           </div>
           <div class="table-wrap"><table id="rides-table"></table></div>
         </section>
+        <!-- Rider feedback about drivers -->
+        <section data-section="feedback" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="fb-tabs">
+              <button data-status="NEW" data-problem="1" class="on">New complaints</button>
+              <button data-status="NEW" data-problem="">All new</button>
+              <button data-status="REVIEWED" data-problem="">Reviewed</button>
+              <button data-status="" data-problem="">All</button>
+            </div>
+            <input type="search" id="fb-q" placeholder="Search rider / driver / phone / vehicle no." />
+          </div>
+          <p class="muted small">Star rating and optional feedback riders give after a trip. Each entry keeps a copy of the trip, rider and driver details, so it stays here even after old rides are cleaned up.</p>
+          <div class="table-wrap"><table id="fb-table"></table></div>
+        </section>
+
         <!-- Payment settings -->
         <section data-section="settings" class="hidden">
           <form id="settings-form" class="settings-card">

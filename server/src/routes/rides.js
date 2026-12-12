@@ -9,6 +9,8 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const rides = require('../services/rideService');
 const dispatch = require('../services/dispatch');
+const history = require('../services/rideHistory');
+const feedback = require('../services/feedback');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -48,16 +50,10 @@ router.get('/current', async (req, res) => {
   res.json({ ride: out });
 });
 
-/** GET /api/rides/history?limit=20 */
+/** GET /api/rides/history — last 20 finished rides (older ones are cleaned up). */
 router.get('/history', async (req, res) => {
-  const field = req.user.role === 'DRIVER' ? 'driverId' : 'riderId';
-  const limit = Math.min(Number(req.query.limit) || 20, 100);
-  const items = await Ride.find({ [field]: req.user._id, status: { $in: ['COMPLETED', 'CANCELLED'] } })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .select('-bids -notifiedDriverIds -declinedByDriverIds')
-    .lean();
-  res.json({ items });
+  await history.prune(req.user._id, req.user.role).catch(() => 0);
+  res.json({ items: await history.listFor(req.user), keep: history.KEEP });
 });
 
 /** GET /api/rides/scheduled — (rider) upcoming scheduled bookings. */
@@ -93,6 +89,10 @@ router.post('/:id/arrived', async (req, res) => res.json(await rides.markArrived
 router.post('/:id/start', async (req, res) => res.json(await rides.startTrip(req.user, { ...req.body, rideId: req.params.id })));
 router.post('/:id/complete', async (req, res) => res.json(await rides.completeRide(req.user, { rideId: req.params.id })));
 router.post('/:id/cancel', async (req, res) => res.json(await rides.cancelRide(req.user, { ...req.body, rideId: req.params.id })));
+/** POST /api/rides/:id/feedback { tags?: string[], comment?: string } — optional rider feedback, seen by admin. */
+router.post('/:id/feedback', requireRole('RIDER'), async (req, res) =>
+  res.json(await feedback.submit(req.user, { ...req.body, rideId: req.params.id }))
+);
 router.post('/:id/rate', requireRole('RIDER'), async (req, res) =>
   res.json(await rides.rateDriver(req.user, { ...req.body, rideId: req.params.id }))
 );

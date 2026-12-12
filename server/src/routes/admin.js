@@ -12,7 +12,7 @@ const { getIO } = require('../sockets/io');
 const config = require('../config');
 const rides = require('../services/rideService');
 const releases = require('../services/appRelease');
-const { AppRelease } = require('../models');
+const { AppRelease, RideFeedback } = require('../models');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('ADMIN'));
@@ -54,6 +54,7 @@ router.get('/stats', async (_req, res) => {
     vehicleChanges,
     pendingPlaces,
     scheduledRides,
+    newFeedback,
   ] = await Promise.all([
     User.countDocuments({ role: 'RIDER' }),
     User.countDocuments({ role: 'DRIVER' }),
@@ -75,6 +76,7 @@ router.get('/stats', async (_req, res) => {
     VehicleChangeRequest.countDocuments({ status: 'PENDING' }),
     PlaceRequest.countDocuments({ status: 'PENDING' }),
     Ride.countDocuments({ status: 'SCHEDULED' }),
+    RideFeedback.countDocuments({ status: 'NEW', hasProblem: true }),
   ]);
   res.json({
     riders,
@@ -94,6 +96,7 @@ router.get('/stats', async (_req, res) => {
     vehicleChanges,
     pendingPlaces,
     scheduledRides,
+    newFeedback,
   });
 });
 
@@ -441,6 +444,33 @@ router.post('/users/:id/reset-password', async (req, res) => {
 });
 
 /* ------------------------------- Rides ------------------------------- */
+
+/* --------------------------- Rider feedback ---------------------------- */
+
+/** GET /api/admin/feedback?status=NEW|REVIEWED|&problem=1&q=phone/name/vehicle */
+router.get('/feedback', async (req, res) => {
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.problem === '1') filter.hasProblem = true;
+  const q = String(req.query.q || '').trim();
+  if (q) {
+    const re = new RegExp(escapeRe(q), 'i');
+    filter.$or = [{ 'rider.name': re }, { 'rider.phone': re }, { 'driver.name': re }, { 'driver.phone': re }, { 'driver.vehicleNumber': re }];
+  }
+  const items = await RideFeedback.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  res.json({ items });
+});
+
+/** POST /api/admin/feedback/:id/review { note } */
+router.post('/feedback/:id/review', async (req, res) => {
+  const fb = await RideFeedback.findByIdAndUpdate(
+    req.params.id,
+    { $set: { status: 'REVIEWED', adminNote: String(req.body?.note || '').slice(0, 500), reviewedAt: new Date() } },
+    { new: true }
+  );
+  if (!fb) throw new HttpError(404, 'Not found');
+  res.json({ ok: true });
+});
 
 /* ---------------------------- Android app ----------------------------- */
 
