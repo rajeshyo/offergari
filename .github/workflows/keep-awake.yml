@@ -1,0 +1,21 @@
+# Pings the Render server every 10 minutes so the free instance does not go to sleep
+# (Render sleeps it after ~15 minutes without traffic, and the first request then takes ~50 s).
+name: Keep server awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 70 https://offergari.onrender.com/health; then echo; exit 0; fi
+            echo "attempt $i failed, retrying"; sleep 10
+          done
+          echo "::warning::server did not answer"
