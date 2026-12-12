@@ -63,7 +63,7 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
     if (fromNav) this.ride.set(fromNav);
     void this.sync();
 
-    this.tick = setInterval(() => this.now.set(Date.now()), 500);
+    this.tick = setInterval(() => this.now.set(Date.now()), 1000);
 
     this.subs.add(
       this.socket.on<CounterBid>('rider_receive_counter').subscribe((bid) => {

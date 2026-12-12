@@ -120,17 +120,17 @@ import { LogoComponent } from './logo.component';
       .tw { animation: twinkle 1.8s ease-in-out infinite; }
       .d1 { animation-delay: 0.6s; } .d2 { animation-delay: 1.2s; }
       .lane { animation: lane 0.6s linear infinite; }
-      .toto { animation: drive 1.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      .toto { animation: drive 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
       .bounce { animation: bounce 0.36s ease-in-out infinite alternate; }
       .wheel { transform-box: fill-box; transform-origin: center; animation: spin 0.45s linear infinite; }
       .speed { animation: speed 0.5s ease-in-out infinite alternate; }
       .bid { opacity: 0; transform-box: fill-box; transform-origin: center bottom; }
-      .b1 { animation: bid 0.5s 1.7s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
-      .b2 { animation: bid 0.5s 2.2s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
-      .b3 { animation: bid 0.5s 2.8s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+      .b1 { animation: bid 0.35s 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+      .b2 { animation: bid 0.35s 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+      .b3 { animation: bid 0.35s 1.1s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
 
       .brand { position: relative; text-align: center; margin-top: 2vh; }
-      .logo-pop { animation: pop 0.7s 0.2s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+      .logo-pop { animation: pop 0.45s 0.05s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
       .bn { margin-top: 8px; color: #facc15; font-weight: 700; font-size: 16px; animation: up 0.5s 0.8s ease-out both; }
 
       .features { list-style: none; margin: 3vh 0 0; padding: 0 24px; width: 100%; max-width: 420px; display: grid; gap: 10px; position: relative; }
@@ -139,9 +139,9 @@ import { LogoComponent } from './logo.component';
       .features .ic { font-size: 22px; width: 28px; text-align: center; }
       .features b { display: block; font-size: 14px; }
       .features small { display: block; font-size: 12px; color: #9ca3af; margin-top: 1px; }
-      .f1 { animation: up 0.5s 1.3s ease-out forwards; }
-      .f2 { animation: up 0.5s 1.9s ease-out forwards; }
-      .f3 { animation: up 0.5s 2.5s ease-out forwards; }
+      .f1 { animation: up 0.35s 0.3s ease-out forwards; }
+      .f2 { animation: up 0.35s 0.45s ease-out forwards; }
+      .f3 { animation: up 0.35s 0.6s ease-out forwards; }
 
       .foot { margin-top: auto; width: 100%; max-width: 420px; padding: 0 32px 22px; position: relative; text-align: center; }
       .bar { height: 5px; border-radius: 99px; background: #1f2937; overflow: hidden; }
@@ -174,5 +174,5 @@ import { LogoComponent } from './logo.component';
   ],
 })
 export class SplashComponent {
-  durationMs = input(5000);
+  durationMs = input(1500);
 }

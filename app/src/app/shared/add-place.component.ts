@@ -130,7 +130,7 @@ export function parseLatLng(text: string): { lat: number; lng: number } | null {
         border-radius: 16px; padding: 12px; margin-bottom: 14px; animation: og-rise .4s ease both; }
       .intro p { margin: 0; color: #e5e7eb; font-size: 14px; line-height: 1.4; }
       .pin { width: 44px; height: 44px; flex: none; border-radius: 50%; background: #facc15; color: #111827; display: grid; place-items: center;
-        font-size: 24px; animation: og-drop 1.6s ease-in-out infinite; }
+        font-size: 24px; animation: og-drop 1.6s ease-in-out 3; }
       .f { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
       .f > span { font-size: 13px; font-weight: 700; color: #d1d5db; }
       ion-input, ion-textarea { --background: #111827; --padding-start: 12px; border: 1px solid #374151; border-radius: 12px; }

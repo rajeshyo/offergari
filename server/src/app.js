@@ -64,8 +64,22 @@ function createApp() {
   // returns index.html so deep links like /rider or /driver work.
   const webDir = path.join(__dirname, '..', '..', 'web');
   if (fs.existsSync(path.join(webDir, 'index.html'))) {
-    app.use(express.static(webDir, { index: 'index.html', maxAge: '1h' }));
-    app.get(/^\/(?!api\/|admin|socket\.io).*/, (_req, res) => res.sendFile(path.join(webDir, 'index.html')));
+    // Build files have a content hash in their name (main-AB12CD34.js), so browsers may keep them
+    // for a year; index.html is always re-checked so a new deploy shows up straight away.
+    const HASHED = /-[A-Z0-9]{8}\.(js|css)$/;
+    app.use(
+      express.static(webDir, {
+        index: 'index.html',
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (HASHED.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          else if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+        },
+      })
+    );
+    app.get(/^\/(?!api\/|admin|socket\.io).*/, (_req, res) =>
+      res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(webDir, 'index.html'))
+    );
   }
   app.use(errorHandler);
   return app;

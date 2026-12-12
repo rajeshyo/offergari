@@ -66,7 +66,7 @@ ion-header .bar { animation: og-slide-down .4s ease both; }
 /* tactile press feedback */
 button, ion-button { transition: transform .12s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease; }
 button:active:not(:disabled) { transform: scale(.96); }
-ion-button.cta:not([disabled]) { animation: og-pulse 2.2s ease-out infinite; border-radius: 16px; }
+ion-button.cta:not([disabled]) { animation: og-pulse 2.2s ease-out 3; border-radius: 16px; }
 
 /* shimmering skeleton helper */
 .og-shimmer {
@@ -86,3 +86,19 @@ ion-button.cta:not([disabled]) { animation: og-pulse 2.2s ease-out infinite; bor
 .og-update-alert .alert-message {
   white-space: pre-line;
 }
+
+/* ---------- Lite mode: old / low-memory phones or "Remove animations" on (html.og-lite, see core/performance.ts) ---------- */
+html.og-lite og-logo *,
+html.og-lite og-vehicle-icon *,
+html.og-lite og-splash *,
+html.og-lite .vcard,
+html.og-lite .vcard::after,
+html.og-lite ion-button.cta,
+html.og-lite .dot::after,
+html.og-lite .pulse {
+  animation: none !important;
+}
+html.og-lite button,
+html.og-lite ion-button { transition: none !important; }
+html.og-lite .vcard.on { box-shadow: none; }
+html.og-lite og-splash .features li { opacity: 1; }

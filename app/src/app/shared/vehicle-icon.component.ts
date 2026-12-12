@@ -163,22 +163,22 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
     `
       :host { display: inline-block; line-height: 0; }
       svg { overflow: visible; }
-      .body { transform-box: view-box; transform-origin: 60px 70px; animation: idle 3.2s ease-in-out infinite; }
-      .shadow { transform-box: fill-box; transform-origin: center; animation: shadow 3.2s ease-in-out infinite; }
+      .body { transform-box: view-box; transform-origin: 60px 70px; animation: idle 3.2s ease-in-out 2; }
+      .shadow { transform-box: fill-box; transform-origin: center; animation: shadow 3.2s ease-in-out 2; }
       .speed { opacity: 0; }
       .road { opacity: 0; transition: opacity .3s; }
       .lamp { animation: none; }
       .riders { animation: none; }
 
-      .moving .body { animation: bounce .42s ease-in-out infinite; }
+      .moving .body { animation: bounce .42s ease-in-out 12; }
       .moving .shadow { animation: none; }
-      .moving .wheel { animation: spin .5s linear infinite; }
-      .moving .speed { animation: speed .6s linear infinite; }
+      .moving .wheel { animation: spin .5s linear 10; }
+      .moving .speed { animation: speed .6s linear 8; }
       .moving .road { opacity: 1; }
-      .moving .dash { animation: road .5s linear infinite; }
-      .moving .lamp { animation: lamp 1.2s ease-in-out infinite; }
-      .moving .bolt { animation: lamp .8s ease-in-out infinite; }
-      .moving .riders { animation: bounce .42s ease-in-out infinite reverse; }
+      .moving .dash { animation: road .5s linear 10; }
+      .moving .lamp { animation: lamp 1.2s ease-in-out 4; }
+      .moving .bolt { animation: lamp .8s ease-in-out 6; }
+      .moving .riders { animation: bounce .42s ease-in-out 12 reverse; }
 
       @keyframes idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.6px); } }
       @keyframes shadow { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.92); } }

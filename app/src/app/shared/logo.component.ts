@@ -75,10 +75,10 @@ import { TranslatePipe } from '../core/i18n.service';
         color: #0b1b3f; font-weight: 800; white-space: nowrap; }
       .dark .tag { color: #9ca3af; }
 
-      .anim .wheel { transform-origin: 50px 50px; animation: steer 4.5s ease-in-out infinite; }
-      .anim .mark { animation: bob 3s ease-in-out infinite; }
+      .anim .wheel { transform-origin: 50px 50px; animation: steer 4.5s ease-in-out 2; }
+      .anim .mark { animation: bob 3s ease-in-out 2; }
       .anim .gari { background: linear-gradient(100deg, #facc15 35%, #fff6c2 50%, #facc15 65%); background-size: 250% 100%;
-        -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3.2s linear infinite; }
+        -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3.2s linear 2; }
       @keyframes steer { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-28deg); } 65% { transform: rotate(22deg); } }
       @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
       @keyframes shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }

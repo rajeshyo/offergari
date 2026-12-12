@@ -53,8 +53,8 @@
   &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 50%, transparent 70%);
     background-size: 250% 100%; opacity: 0; pointer-events: none; }
   &.on { border-color: var(--og-yellow); background: linear-gradient(160deg, rgba(250,204,21,.16), rgba(250,204,21,.04));
-    box-shadow: 0 8px 24px rgba(250,204,21,.18); animation: og-pop .35s ease both, og-glow 1.8s ease-in-out infinite;
-    &::after { opacity: 1; animation: og-shimmer 2.4s linear infinite; } }
+    box-shadow: 0 8px 24px rgba(250,204,21,.18); animation: og-pop .35s ease both, og-glow 1.8s ease-in-out 3;
+    &::after { opacity: 1; animation: og-shimmer 2.4s linear 2; } }
 }
 
 .service { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--og-surface); border: 1px solid var(--og-border);

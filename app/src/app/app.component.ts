@@ -12,8 +12,8 @@ import { SessionStore } from './core/session.store';
 import { SplashComponent } from './shared/splash.component';
 import { AppUpdateService } from './core/app-update.service';
 
-/** How long the animated OfferGari splash stays on screen at cold start. */
-const SPLASH_MS = 5000;
+/** Minimum time the OfferGari splash stays on screen at cold start (it closes as soon as the app is ready after that). */
+const SPLASH_MS = 1500;
 
 @Component({
   selector: 'app-root',
