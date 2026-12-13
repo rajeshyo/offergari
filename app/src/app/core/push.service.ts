@@ -1,10 +1,11 @@
-import { Injectable, NgZone, inject } from '@angular/core';
+import { Injectable, NgZone, effect, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Subject } from 'rxjs';
 import { ApiService } from './api.service';
 import { SessionStore } from './session.store';
+import { I18nService } from './i18n.service';
 import { PUSH_ENABLED } from '../../environments/firebase-flag';
 
 export const RIDE_ALERT_CHANNEL = 'ride_alerts_channel';
@@ -21,6 +22,20 @@ export class PushService {
   private session = inject(SessionStore);
   private router = inject(Router);
   private zone = inject(NgZone);
+  private i18n = inject(I18nService);
+
+  constructor() {
+    // Push texts are written in the user's app language: tell the server when it changes.
+    let first = true;
+    effect(() => {
+      this.i18n.lang();
+      if (first) {
+        first = false;
+        return;
+      }
+      void this.upload();
+    });
+  }
 
   private initialised = false;
   private fcmToken: string | null = null;
@@ -94,7 +109,7 @@ export class PushService {
   private async upload(): Promise<void> {
     if (!this.fcmToken || !this.session.token()) return;
     try {
-      await this.api.post('/api/auth/fcm-token', { token: this.fcmToken });
+      await this.api.post('/api/auth/fcm-token', { token: this.fcmToken, lang: this.i18n.lang() });
     } catch (e) {
       console.warn('[push] token upload failed', e);
     }

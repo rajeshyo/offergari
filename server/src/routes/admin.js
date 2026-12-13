@@ -4,6 +4,7 @@ const { User, Ride, Landmark, Route, PassRequest, DriverDocument, VehicleChangeR
 const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('../services/notify');
 const verification = require('../services/verification');
+const tripLog = require('../services/tripLog');
 const { getSettings, updateSettings } = require('../services/settings');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
@@ -78,7 +79,26 @@ router.get('/stats', async (_req, res) => {
     Ride.countDocuments({ status: 'SCHEDULED' }),
     RideFeedback.countDocuments({ status: 'NEW', hasProblem: true }),
   ]);
+  const startToday = new Date(new Date(tripLog.istDay() + 'T00:00:00Z').getTime() - 330 * 60 * 1000);
+  const [summary, passToday, newRidersToday, newDriversToday] = await Promise.all([
+    tripLog.adminSummary(),
+    PassRequest.aggregate([
+      { $match: { status: 'APPROVED', reviewedAt: { $gte: startToday } } },
+      { $group: { _id: null, n: { $sum: 1 }, total: { $sum: '$amount' } } },
+    ]),
+    User.countDocuments({ role: 'RIDER', createdAt: { $gte: startToday } }),
+    User.countDocuments({ role: 'DRIVER', createdAt: { $gte: startToday } }),
+  ]);
   res.json({
+    today: {
+      ...summary.today,
+      passCount: passToday[0]?.n || 0,
+      passIncome: passToday[0]?.total || 0,
+      newRiders: newRidersToday,
+      newDrivers: newDriversToday,
+    },
+    yesterday: summary.yesterday,
+    last7: summary.last7,
     riders,
     drivers,
     onlineDrivers,

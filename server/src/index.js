@@ -13,6 +13,8 @@ const rides = require('./services/rideService');
 async function start() {
   await connectDB(config.mongoUri);
   initFirebase();
+  // Fill the trip ledger for rides finished before it existed (idempotent, runs in the background).
+  require('./services/tripLog').backfill().catch((e) => console.warn('[triplog] backfill', e.message));
 
   const app = createApp();
   const server = http.createServer(app);

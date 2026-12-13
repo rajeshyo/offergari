@@ -1,4 +1,5 @@
 import { RateDriverComponent } from '../../../shared/rate-driver.component';
+import { AlertSoundService } from '../../../core/alert-sound.service';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -52,6 +53,7 @@ export class RiderActivePage implements OnInit, OnDestroy {
   private ui = inject(UiService);
   private config = inject(ConfigService);
   i18n = inject(I18nService);
+  private sound = inject(AlertSoundService);
 
   readonly initials = initials;
   readonly vehicleMeta = vehicleMeta;
@@ -137,7 +139,10 @@ export class RiderActivePage implements OnInit, OnDestroy {
     if (r.driver?.distanceToPickupKm !== undefined && this.driverKm() === null) this.driverKm.set(r.driver.distanceToPickupKm);
     if (r.status === 'COMPLETED' && !this.finished) void this.onCompleted(r);
     if (r.status === 'CANCELLED' && !this.finished) void this.onCancelled(r);
-    if (prev && prev !== r.status && r.status === 'ARRIVED') void this.ui.toast(this.i18n.t('active.arrivedToast'), 'success', 4000);
+    if (prev && prev !== r.status && r.status === 'ARRIVED') {
+      this.sound.ping(); // app is open: the push notification is not shown, so ring + buzz here
+      void this.ui.toast(this.i18n.t('active.arrivedToast'), 'success', 4000);
+    }
   }
 
   call() {

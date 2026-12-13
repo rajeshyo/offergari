@@ -90,14 +90,14 @@
 
       <!-- Stats -->
       <div class="stats">
-        <div class="stat">
+        <button type="button" class="stat link" (click)="openEarnings()">
           <small>{{ 'dash.todayRides' | t }}</small>
           <b>{{ d.today.rides }}</b>
-        </div>
-        <div class="stat">
-          <small>{{ 'dash.todayEarnings' | t }}</small>
+        </button>
+        <button type="button" class="stat link" (click)="openEarnings()">
+          <small>{{ 'dash.todayEarnings' | t }} ›</small>
           <b>₹{{ d.today.earnings }}</b>
-        </div>
+        </button>
         <div class="stat">
           <small>{{ 'dash.rating' | t }}</small>
           <b><ion-icon name="star"></ion-icon>{{ d.rating | number: '1.1-1' }}</b>

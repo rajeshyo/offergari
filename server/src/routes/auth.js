@@ -137,13 +137,15 @@ router.post('/forgot-password', resetLimiter, async (req, res) => {
   res.json({ ok: true, role: user.role });
 });
 
-/** POST /api/auth/fcm-token  { token } — called on login and when a driver goes online. */
+/** POST /api/auth/fcm-token  { token, lang? } — called on login, when a driver goes online and when the language changes. */
 router.post('/fcm-token', requireAuth, async (req, res) => {
   const token = String(req.body?.token || '').trim();
   if (!token) throw new HttpError(400, 'token required');
   // A device token belongs to one account at a time.
   await User.updateMany({ fcmToken: token, _id: { $ne: req.user._id } }, { $set: { fcmToken: '' } });
-  await User.updateOne({ _id: req.user._id }, { $set: { fcmToken: token } });
+  const set = { fcmToken: token };
+  if (req.body?.lang === 'en' || req.body?.lang === 'bn') set.lang = req.body.lang;
+  await User.updateOne({ _id: req.user._id }, { $set: set });
   res.json({ ok: true });
 });
 

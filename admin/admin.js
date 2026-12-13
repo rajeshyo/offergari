@@ -201,8 +201,50 @@
 
   /* ------------------------------ dashboard ---------------------------- */
 
+  /** "+3 vs yesterday" / "-₹120 vs yesterday" */
+  function vsYesterday(now, before, money) {
+    const d = now - before;
+    if (!d) return '<span class="sub">same as yesterday</span>';
+    const txt = (d > 0 ? '+' : '−') + (money ? '₹' + Math.abs(d).toLocaleString('en-IN') : Math.abs(d));
+    return `<span class="sub"><span class="${d > 0 ? 'up' : 'down'}">${txt}</span> vs yesterday</span>`;
+  }
+
+  function renderToday(s) {
+    const t = s.today || {};
+    const y = s.yesterday || {};
+    const days = s.last7 || [];
+    const max = Math.max(1, ...days.map((d) => d.revenue));
+    const dayName = (day, i) => (i === days.length - 1 ? 'Today' : new Date(day + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }));
+    const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
+    const week = days
+      .map(
+        (d, i) => `<div class="d ${i === days.length - 1 ? 'now' : ''}" title="${esc(d.day)}: ${d.completed} rides, ${money(d.revenue)}">
+          <span class="val">${d.revenue ? money(d.revenue) : ''}</span>
+          <i class="bar ${d.revenue ? '' : 'zero'}" style="height:${d.revenue ? Math.max(4, (d.revenue / max) * 70) : 3}%"></i>
+          <span class="lbl">${dayName(d.day, i)}</span></div>`
+      )
+      .join('');
+    $('#today').innerHTML = `
+      <div class="tcard"><small>Rides today</small><b>${t.completed || 0}</b>${vsYesterday(t.completed || 0, y.completed || 0)}</div>
+      <div class="tcard"><small>Trip value today</small><b>${money(t.revenue)}</b>${vsYesterday(t.revenue || 0, y.revenue || 0, true)}
+        <span class="sub">Fares riders paid drivers</span></div>
+      <div class="tcard click" data-go="passes"><small>Pass income today</small><b>${money(t.passIncome)}</b>
+        <span class="sub">${t.passCount || 0} pass${t.passCount === 1 ? '' : 'es'} approved${s.pendingPasses ? ` • <span class="down">${s.pendingPasses} waiting</span>` : ''}</span></div>
+      <div class="tcard ${s.newFeedback ? 'alert' : 'click'}" data-go="feedback"><small>New complaints</small><b>${s.newFeedback || 0}</b>
+        <span class="sub">${s.newFeedback ? 'Tap to review' : 'All clear'}</span></div>
+      <div class="tcard"><small>Cancelled today</small><b>${t.cancelled || 0}</b>${vsYesterday(t.cancelled || 0, y.cancelled || 0)}
+        <span class="sub">New users: ${t.newRiders || 0} riders, ${t.newDrivers || 0} drivers</span></div>
+      <div class="tcard wide"><small>Last 7 days • trip value</small><div class="week">${week}</div></div>`;
+  }
+
+  $('#today').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-go]');
+    if (c) go(c.dataset.go);
+  });
+
   async function loadDashboard() {
     const s = await api('GET', '/api/admin/stats');
+    renderToday(s);
     const cards = [
       ['Online drivers', s.onlineDrivers],
       ['Searching now', s.searching],

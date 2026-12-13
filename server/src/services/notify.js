@@ -15,9 +15,10 @@ const stringify = (data = {}) =>
 
 /**
  * @param {{_id:any, fcmToken?:string}} user
- * @param {{title?:string, body?:string, data?:object, urgent?:boolean, ttlSec?:number, dataOnly?:boolean}} msg
+ * @param {{title?:string, body?:string, data?:object, urgent?:boolean, ttlSec?:number, dataOnly?:boolean, tag?:string}} msg
+ *   tag: a newer notification with the same tag replaces the older one on the phone.
  */
-async function sendPush(user, { title, body, data, urgent = false, ttlSec = 60, dataOnly = false }) {
+async function sendPush(user, { title, body, data, urgent = false, ttlSec = 60, dataOnly = false, tag }) {
   const messaging = getMessaging();
   if (!messaging || !user?.fcmToken) return false;
   try {
@@ -39,6 +40,7 @@ async function sendPush(user, { title, body, data, urgent = false, ttlSec = 60, 
           priority: urgent ? 'max' : 'high',
           visibility: 'public',
           defaultVibrateTimings: true,
+          ...(tag ? { tag } : {}),
         },
       },
     });

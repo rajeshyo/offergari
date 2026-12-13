@@ -10,4 +10,5 @@ module.exports = {
   PlaceRequest: require('./PlaceRequest'),
   AppRelease: require('./AppRelease'),
   RideFeedback: require('./RideFeedback'),
+  TripLog: require('./TripLog'),
 };

@@ -55,6 +55,11 @@ export const routes: Routes = [
     canActivate: [roleGuard('DRIVER')],
     loadComponent: () => import('./pages/history/ride-history.page').then((m) => m.RideHistoryPage),
   },
+  {
+    path: 'driver/earnings',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/driver/earnings/driver-earnings.page').then((m) => m.DriverEarningsPage),
+  },
   // ---- Terms / privacy (no login needed) ----
   {
     path: 'legal/:doc',

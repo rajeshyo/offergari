@@ -18,6 +18,10 @@ const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('./notify');
 const dispatch = require('./dispatch');
 const history = require('./rideHistory');
+const tripLog = require('./tripLog');
+
+/** Pick the push text in the user's app language. */
+const say = (user, en, bn) => (user?.lang === 'bn' ? bn : en);
 
 const ACTIVE = Ride.ACTIVE_STATUSES;
 const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber upiId photoUrl currentLat currentLng';
@@ -318,6 +322,22 @@ async function counterBid(driver, { rideId, increment }) {
     expiresAt: expiresAt.toISOString(),
   };
   emitToUser(ride.riderId, 'rider_receive_counter', bid);
+  User.findById(ride.riderId)
+    .select('fcmToken lang')
+    .then((rider) =>
+      sendPush(rider, {
+        title: say(rider, `New offer: ₹${amount}`, `নতুন অফার: ₹${amount}`),
+        body: say(
+          rider,
+          `${driver.name} (${driver.vehicleNumber}) wants to take your ride. Open the app to accept.`,
+          `${driver.name} (${driver.vehicleNumber}) আপনার রাইড নিতে চায়। অ্যাপ খুলে গ্রহণ করুন।`
+        ),
+        data: { type: 'NEW_OFFER', rideId: ride._id.toString() },
+        tag: `offer-${ride._id}`,
+        ttlSec: config.counterBidSec,
+      })
+    )
+    .catch(() => null);
   return { bid };
 }
 
@@ -378,9 +398,14 @@ async function acceptRide(actor, { rideId, driverId }) {
 
   const rider = await User.findById(confirmed.riderId);
   sendPush(rider, {
-    title: 'Driver confirmed • ড্রাইভার কনফার্মড',
-    body: `${driver.name} (${driver.vehicleNumber}) is coming. Fare ₹${fare}`,
+    title: say(rider, 'Driver confirmed', 'ড্রাইভার কনফার্মড'),
+    body: say(
+      rider,
+      `${driver.name} (${driver.vehicleNumber}) is coming. Fare ₹${fare}`,
+      `${driver.name} (${driver.vehicleNumber}) আসছেন। ভাড়া ₹${fare}`
+    ),
     data: { type: 'RIDE_CONFIRMED', rideId: confirmed._id.toString() },
+    tag: `offer-${confirmed._id}`, // replaces any "new offer" notification
   });
   if (actor.role === 'RIDER') {
     sendPush(driver, {
@@ -430,8 +455,12 @@ async function markArrived(driver, { rideId }) {
   await broadcastStatus(ride);
   const rider = await User.findById(ride.riderId);
   sendPush(rider, {
-    title: 'Driver has arrived • ড্রাইভার পৌঁছে গেছে',
-    body: `${driver.name} is waiting at ${ride.pickupLandmark.name}. Share your PIN to start.`,
+    title: say(rider, '🚖 Your driver has arrived', '🚖 আপনার ড্রাইভার পৌঁছে গেছেন'),
+    body: say(
+      rider,
+      `${driver.name} (${driver.vehicleNumber}) is waiting at ${ride.pickupLandmark.name}. Share your PIN to start.`,
+      `${driver.name} (${driver.vehicleNumber}) ${ride.pickupLandmark.bnName || ride.pickupLandmark.name}-এ অপেক্ষা করছেন। শুরু করতে PIN বলুন।`
+    ),
     data: { type: 'DRIVER_ARRIVED', rideId: ride._id.toString() },
     urgent: true,
   });
@@ -452,6 +481,20 @@ async function startTrip(driver, { rideId, pin }) {
   );
   if (!started) throw new HttpError(409, 'Trip cannot be started now');
   await broadcastStatus(started);
+  User.findById(started.riderId)
+    .select('fcmToken lang')
+    .then((rider) =>
+      sendPush(rider, {
+        title: say(rider, 'Trip started', 'যাত্রা শুরু হয়েছে'),
+        body: say(
+          rider,
+          `On the way to ${started.dropLandmark.name}. Have a safe ride!`,
+          `${started.dropLandmark.bnName || started.dropLandmark.name}-এর পথে। নিরাপদে যাত্রা করুন!`
+        ),
+        data: { type: 'TRIP_STARTED', rideId: started._id.toString() },
+      })
+    )
+    .catch(() => null);
   return { ride: await driverView(started) };
 }
 
@@ -466,6 +509,25 @@ async function completeRide(actor, { rideId }) {
   if (!ride) throw new HttpError(409, 'Only a trip in progress can be completed');
   await User.updateMany({ _id: { $in: [ride.riderId, ride.driverId] } }, { $inc: { totalRides: 1 } });
   await broadcastStatus(ride);
+  await tripLog.record(ride);
+  if (actor.role === 'DRIVER') {
+    const fare = ride.finalAgreedFare ?? ride.offeredFare;
+    User.findById(ride.riderId)
+      .select('fcmToken lang')
+      .then((rider) =>
+        sendPush(rider, {
+          title: say(rider, `Trip complete • Pay ₹${fare}`, `যাত্রা শেষ • ₹${fare} দিন`),
+          body: say(
+            rider,
+            `You reached ${ride.dropLandmark.name}. Please pay the driver and rate your ride.`,
+            `আপনি ${ride.dropLandmark.bnName || ride.dropLandmark.name}-এ পৌঁছেছেন। ড্রাইভারকে ভাড়া দিন ও রেটিং দিন।`
+          ),
+          data: { type: 'TRIP_COMPLETED', rideId: ride._id.toString() },
+          ttlSec: 3600,
+        })
+      )
+      .catch(() => null);
+  }
   history.pruneAfter(ride);
   return { ride: actor.role === 'DRIVER' ? await driverView(ride) : await riderView(ride) };
 }
@@ -540,14 +602,19 @@ async function cancelRide(actor, { rideId, reason = '' }) {
     const otherId = actor.role === 'DRIVER' ? cancelled.riderId : cancelled.driverId;
     const other = await User.findById(otherId);
     sendPush(other, {
-      title: 'Ride cancelled • রাইড বাতিল',
+      title: say(other, 'Ride cancelled', 'রাইড বাতিল'),
       body:
         actor.role === 'DRIVER'
-          ? 'Your driver cancelled. Please search again.'
-          : `The rider cancelled.${penalty ? ` A ₹${config.lateCancelPenalty} fee will be paid to your UPI.` : ''}`,
+          ? say(other, 'Your driver cancelled. Please search again.', 'আপনার ড্রাইভার বাতিল করেছেন। আবার খুঁজুন।')
+          : say(
+              other,
+              `The rider cancelled.${penalty ? ` A ₹${config.lateCancelPenalty} fee will be paid to your UPI.` : ''}`,
+              `যাত্রী বাতিল করেছেন।${penalty ? ` ₹${config.lateCancelPenalty} জরিমানা আপনার UPI-তে দেওয়া হবে।` : ''}`
+            ),
       data: { type: 'RIDE_CANCELLED', rideId: cancelled._id.toString() },
     });
   }
+  await tripLog.record(cancelled);
   history.pruneAfter(cancelled);
   return { ride: actor.role === 'DRIVER' ? await driverView(cancelled) : await riderView(cancelled), penalty };
 }

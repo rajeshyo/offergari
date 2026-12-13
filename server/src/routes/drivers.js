@@ -8,6 +8,7 @@ const { parseDataUrl } = require('../utils/image');
 const { VEHICLE_TYPES } = require('../utils/pricing');
 const { getSettings } = require('../services/settings');
 const verification = require('../services/verification');
+const tripLog = require('../services/tripLog');
 
 const DOC_MAX_BYTES = 3 * 1024 * 1024;
 
@@ -23,6 +24,11 @@ function startOfTodayIST() {
   ist.setUTCHours(0, 0, 0, 0);
   return new Date(ist.getTime() - 330 * 60 * 1000);
 }
+
+/** GET /api/drivers/earnings — today / week / month / last 30 days (from the trip ledger, survives ride cleanup). */
+router.get('/earnings', async (req, res) => {
+  res.json(await tripLog.driverEarnings(req.user._id));
+});
 
 /** GET /api/drivers/dashboard */
 router.get('/dashboard', async (req, res) => {
