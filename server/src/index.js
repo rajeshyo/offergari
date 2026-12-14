@@ -15,6 +15,8 @@ async function start() {
   initFirebase();
   // Add bundled landmark lists (only when they changed; never overwrites admin edits).
   require('./services/landmarkImport').importBundled().catch((e) => console.warn('[landmarks] import', e.message));
+  // Add the bundled OfferGari demo banners once (an admin can edit or delete them afterwards).
+  require('./services/bannerSeed').seedBanners().catch((e) => console.warn('[banners] seed', e.message));
   // Fill the trip ledger for rides finished before it existed (idempotent, runs in the background).
   require('./services/tripLog').backfill().catch((e) => console.warn('[triplog] backfill', e.message));
 

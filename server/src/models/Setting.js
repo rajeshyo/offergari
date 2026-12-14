@@ -11,6 +11,7 @@ const settingSchema = new mongoose.Schema(
     companyUpiName: { type: String, trim: true, default: '' },
     supportWhatsApp: { type: String, trim: true, default: '' },
     landmarkImport: { type: String, default: '' }, // hash of the bundled landmark lists last imported (key "landmark-import")
+    bannerSeed: { type: String, default: '' }, // version of the bundled demo banners already added (key "banner-seed")
   },
   { timestamps: true }
 );

@@ -1008,16 +1008,19 @@
     return `<span class="tag green">live</span>${b.endsAt ? ` <span class="muted small">till ${fmtDate(b.endsAt)}</span>` : ''}`;
   };
 
+  const AUDIENCE = { all: 'Riders + drivers', rider: 'Riders', driver: 'Drivers' };
+
   async function loadBanners() {
     const { items } = await api('GET', '/api/admin/banners');
     state.banners = items;
     table(
       $('#banner-table'),
-      ['Image', 'Shop / title', 'Link', 'Order', 'Status', 'Taps', 'Actions'],
+      ['Image', 'Shop / title', 'Link', 'Shown to', 'Order', 'Status', 'Taps', 'Actions'],
       items.map((b) => `<tr>
         <td><img class="banner-thumb" src="${API}${esc(b.imageUrl)}" alt=""></td>
         <td>${esc(b.title) || '<span class="muted">—</span>'}</td>
         <td class="small">${b.link ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">${esc(b.link.length > 40 ? b.link.slice(0, 40) + '…' : b.link)}</a>` : '<span class="muted">no link</span>'}</td>
+        <td class="small">${AUDIENCE[b.audience] || AUDIENCE.all}</td>
         <td>${b.sortOrder}</td>
         <td>${bannerStatus(b)}</td>
         <td><b>${b.clicks || 0}</b></td>
@@ -1067,6 +1070,9 @@
          <input type="file" name="image" id="banner-file" accept="image/*" ${b._id ? '' : 'required'}></label>
        <label>Shop name / title (for your records)<input name="title" maxlength="80" value="${esc(b.title)}" placeholder="Sharma Sweets, Baguiati"></label>
        <label>Link opened on tap (optional)<input name="link" type="url" maxlength="500" value="${esc(b.link)}" placeholder="https://wa.me/91XXXXXXXXXX or https://maps.app.goo.gl/..."></label>
+       <label>Show to<select name="audience">
+         ${Object.entries(AUDIENCE).map(([k, v]) => `<option value="${k}" ${(b.audience || 'all') === k ? 'selected' : ''}>${v}</option>`).join('')}
+       </select></label>
        <div class="grid2">
          <label>Order (smaller shows first)<input name="sortOrder" type="number" step="1" value="${b.sortOrder ?? 0}"></label>
          <label class="check" style="align-self:end"><input type="checkbox" name="isActive" ${b.isActive !== false ? 'checked' : ''}> Show to riders</label>
@@ -1081,6 +1087,7 @@
     const body = {
       title: f.get('title'),
       link: f.get('link'),
+      audience: f.get('audience'),
       sortOrder: Number(f.get('sortOrder')) || 0,
       isActive: f.get('isActive') === 'on',
       startsAt: f.get('startsAt') ? new Date(f.get('startsAt')).toISOString() : null,

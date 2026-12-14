@@ -1,6 +1,6 @@
 /**
- * Advertisement banners for the rider home screen (public read; managed in /api/admin/banners).
- *   GET  /api/banners            active banners (newest settings, cached 5 min on the phone)
+ * Advertisement banners for the rider home / driver dashboard (public read; managed in /api/admin/banners).
+ *   GET  /api/banners?for=rider|driver  active banners for that screen (cached 5 min on the phone)
  *   GET  /api/banners/:id/image  the picture (cached for a year; the URL changes when it is edited)
  *   POST /api/banners/:id/click  count a tap (for showing advertisers how many people opened it)
  */
@@ -21,15 +21,17 @@ function view(b) {
   };
 }
 
-function activeFilter(now = new Date()) {
+function activeFilter(now = new Date(), audience) {
   return {
     isActive: true,
+    ...(audience ? { audience: { $in: ['all', audience, null] } } : {}),
     $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }],
   };
 }
 
-router.get('/', async (_req, res) => {
-  const items = await AdBanner.find(activeFilter()).sort({ sortOrder: 1, createdAt: -1 }).limit(20).lean();
+router.get('/', async (req, res) => {
+  const audience = ['rider', 'driver'].includes(req.query.for) ? req.query.for : undefined;
+  const items = await AdBanner.find(activeFilter(new Date(), audience)).sort({ sortOrder: 1, createdAt: -1 }).limit(20).lean();
   res.set('Cache-Control', 'public, max-age=300');
   res.json({ items: items.map(view) });
 });

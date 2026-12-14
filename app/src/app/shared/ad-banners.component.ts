@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Input, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { openExternal } from '../core/util';
 
@@ -13,7 +13,7 @@ const SLIDE_MS = 4000;
 const RESUME_MS = 6000;
 
 /**
- * Small auto-sliding advertisement strip (rider home). Banners, links and order are managed in
+ * Small auto-sliding advertisement strip (rider home + driver dashboard). Banners, links and order are managed in
  * Admin -> Ad Banners. Swipe works natively (CSS scroll-snap, smooth on old phones); tapping opens
  * the link in the phone's browser. Hidden when there are no active banners.
  */
@@ -24,7 +24,7 @@ const RESUME_MS = 6000;
     @if (items().length) {
       <div class="ads" role="region" aria-label="Offers">
         <div class="track" #track (scroll)="onScroll()" (touchstart)="pause()" (pointerdown)="pause()">
-          @for (b of items(); track b._id; let i = $index) {
+          @for (b of slides(); track $index; let i = $index) {
             <button type="button" class="slide" (click)="open(b)" [attr.aria-label]="b.title || 'Ad'">
               <img [src]="b.imageUrl" [alt]="b.title" [attr.loading]="i === 0 ? 'eager' : 'lazy'" decoding="async" draggable="false" />
             </button>
@@ -49,7 +49,7 @@ const RESUME_MS = 6000;
       .track::-webkit-scrollbar { display: none; }
       .slide { flex: 0 0 100%; height: 100%; scroll-snap-align: start; padding: 0; background: none; border: 0; }
       .slide img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
-      .tag { position: absolute; top: 6px; left: 6px; background: rgba(0, 0, 0, 0.55); color: #e5e7eb; font-size: 10px; font-weight: 700;
+      .tag { position: absolute; top: 6px; right: 6px; background: rgba(0, 0, 0, 0.55); color: #e5e7eb; font-size: 10px; font-weight: 700;
         padding: 1px 6px; border-radius: 6px; pointer-events: none; }
       .dots { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
       .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.5); transition: width 0.2s; }
@@ -61,8 +61,12 @@ export class AdBannersComponent implements OnInit {
   private api = inject(ApiService);
   private destroyRef = inject(DestroyRef);
   private track = viewChild<ElementRef<HTMLDivElement>>('track');
+  /** Which screen this is on; the admin can target banners at riders, drivers or both. */
+  @Input() for: 'rider' | 'driver' = 'rider';
 
   readonly items = signal<Banner[]>([]);
+  /** Slides on screen: the banners plus a copy of the first at the end, so the strip always moves forward and loops seamlessly. */
+  readonly slides = computed(() => (this.items().length > 1 ? [...this.items(), this.items()[0]] : this.items()));
   readonly index = signal(0);
   private timer: ReturnType<typeof setInterval> | null = null;
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -81,7 +85,7 @@ export class AdBannersComponent implements OnInit {
 
   private async load() {
     try {
-      const { items } = await this.api.get<{ items: Banner[] }>('/api/banners');
+      const { items } = await this.api.get<{ items: Banner[] }>(`/api/banners?for=${this.for}`);
       this.items.set(items.map((b) => ({ ...b, imageUrl: this.api.baseUrl + b.imageUrl })));
       this.start();
     } catch {
@@ -92,7 +96,7 @@ export class AdBannersComponent implements OnInit {
   private start() {
     this.stop();
     if (this.items().length < 2) return;
-    this.timer = setInterval(() => this.go((this.index() + 1) % this.items().length), SLIDE_MS);
+    this.timer = setInterval(() => this.go(this.index() + 1), SLIDE_MS);
   }
 
   private stop() {
@@ -117,7 +121,12 @@ export class AdBannersComponent implements OnInit {
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(() => {
       const el = this.track()?.nativeElement;
-      if (el && el.clientWidth) this.index.set(Math.round(el.scrollLeft / el.clientWidth));
+      if (!el || !el.clientWidth) return;
+      const n = this.items().length;
+      const pos = Math.round(el.scrollLeft / el.clientWidth);
+      // Arrived on the copy of the first banner: jump back to the real one (looks identical).
+      if (n > 1 && pos === n && Math.abs(el.scrollLeft - n * el.clientWidth) < 2) el.scrollLeft = 0;
+      this.index.set(n ? pos % n : 0);
     });
   }
 

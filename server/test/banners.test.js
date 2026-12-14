@@ -93,3 +93,37 @@ test('admin manages banners; riders see active ones; taps are counted', async ()
   assert.strictEqual(all.length, 4);
   assert.strictEqual((await fetch(`${base}/api/banners/${id}/image`)).status, 404);
 });
+
+test('banners per screen: rider / driver / all', async () => {
+  const { AdBanner } = require('../src/models');
+  await AdBanner.deleteMany({});
+  const mk = (title, audience) => api('POST', '/api/admin/banners', { title, image: PNG, audience }, admin);
+  assert.strictEqual((await mk('Both', 'all')).status, 201);
+  assert.strictEqual((await mk('Riders only', 'rider')).status, 201);
+  assert.strictEqual((await mk('Drivers only', 'driver')).status, 201);
+  assert.strictEqual((await mk('Bad', 'everyone')).status, 400);
+  const titles = async (q) => (await api('GET', '/api/banners' + q)).body.items.map((x) => x.title).sort();
+  assert.deepStrictEqual(await titles('?for=rider'), ['Both', 'Riders only']);
+  assert.deepStrictEqual(await titles('?for=driver'), ['Both', 'Drivers only']);
+  assert.deepStrictEqual(await titles(''), ['Both', 'Drivers only', 'Riders only'], 'old apps without ?for= see all');
+  const all = (await api('GET', '/api/admin/banners', null, admin)).body.items;
+  assert.strictEqual(all.find((x) => x.title === 'Drivers only').audience, 'driver');
+});
+
+test('bundled demo banners are added once and never come back after delete', async () => {
+  const { AdBanner } = require('../src/models');
+  const { seedBanners } = require('../src/services/bannerSeed');
+  await AdBanner.deleteMany({});
+  assert.strictEqual(await seedBanners(), 4);
+  const list = (await api('GET', '/api/banners?for=driver')).body.items;
+  assert.strictEqual(list.length, 4);
+  assert.strictEqual(list[0].title, 'OfferGari: 0% Commission');
+  const img = await fetch(base + list[0].imageUrl);
+  assert.strictEqual(img.headers.get('content-type'), 'image/jpeg');
+  assert.ok((await img.arrayBuffer()).byteLength > 20000);
+  assert.strictEqual((await api('GET', '/api/banners?for=rider')).body.items.length, 4);
+
+  await api('DELETE', `/api/admin/banners/${list[1]._id}`, null, admin);
+  assert.strictEqual(await seedBanners(), 0, 'second start adds nothing');
+  assert.strictEqual(await AdBanner.countDocuments(), 3);
+});

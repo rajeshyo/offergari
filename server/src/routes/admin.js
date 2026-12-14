@@ -176,6 +176,10 @@ function bannerFields(b, creating) {
     out.link = link;
   }
   if (b.isActive !== undefined) out.isActive = truthy(b.isActive);
+  if (b.audience !== undefined) {
+    if (!['all', 'rider', 'driver'].includes(b.audience)) throw new HttpError(400, 'Show to must be all, rider or driver');
+    out.audience = b.audience;
+  }
   if (b.sortOrder !== undefined) out.sortOrder = Number(b.sortOrder) || 0;
   for (const k of ['startsAt', 'endsAt']) {
     if (b[k] !== undefined) {
@@ -195,6 +199,7 @@ function bannerFields(b, creating) {
 const adminBannerView = (b) => ({
   ...banners.view(b),
   isActive: b.isActive,
+  audience: b.audience || 'all',
   sortOrder: b.sortOrder,
   startsAt: b.startsAt,
   endsAt: b.endsAt,

@@ -20,6 +20,7 @@ import {
   ModalController,
 } from '@ionic/angular/standalone';
 import { AddPlaceComponent } from '../../../shared/add-place.component';
+import { AdBannersComponent } from '../../../shared/ad-banners.component';
 import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
 import { addIcons } from 'ionicons';
 import {
@@ -79,6 +80,7 @@ interface Dashboard {
   selector: 'app-driver-dashboard',
   standalone: true,
   imports: [
+    AdBannersComponent,
     VehicleIconComponent,
     FormsModule,
     DecimalPipe,
