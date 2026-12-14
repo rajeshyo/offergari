@@ -11,4 +11,5 @@ module.exports = {
   AppRelease: require('./AppRelease'),
   RideFeedback: require('./RideFeedback'),
   TripLog: require('./TripLog'),
+  AdBanner: require('./AdBanner'),
 };

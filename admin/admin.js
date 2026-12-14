@@ -157,6 +157,7 @@
     rides: 'Rides',
     feedback: 'Rider feedback about drivers',
     apk: 'Android app (APK) releases',
+    banners: 'Ad banners (rider home screen)',
   };
   const LOADERS = {
     dashboard: loadDashboard,
@@ -171,6 +172,7 @@
     rides: loadRides,
     feedback: loadFeedback,
     apk: loadApk,
+    banners: loadBanners,
   };
 
   function go(v) {
@@ -961,6 +963,20 @@
           toast('Marked reviewed');
           break;
         }
+        case 'banner-del':
+          if (!confirm('Delete this banner?')) return;
+          await api('DELETE', `/api/admin/banners/${id}`);
+          toast('Banner deleted');
+          break;
+        case 'banner-toggle':
+          await api('PUT', `/api/admin/banners/${id}`, { isActive: b.dataset.on === 'true' });
+          toast(b.dataset.on === 'true' ? 'Banner switched on' : 'Banner switched off');
+          break;
+        case 'banner-edit': {
+          const bn = state.banners.find((x) => x._id === id);
+          if (bn) await editBanner(bn);
+          return;
+        }
         case 'ride-cancel':
           if (!confirm('Force-cancel this ride? Both parties will be notified.')) return;
           await api('POST', `/api/admin/rides/${id}/cancel`, { reason: 'Cancelled by admin' });
@@ -974,6 +990,125 @@
       toast(err.message, true);
     }
   });
+
+  /* ------------------------------ Ad banners --------------------------- */
+
+  // datetime-local wants "YYYY-MM-DDTHH:mm" in local time.
+  const toLocalInput = (d) => {
+    if (!d) return '';
+    const t = new Date(d);
+    return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+
+  const bannerStatus = (b) => {
+    const now = Date.now();
+    if (!b.isActive) return '<span class="tag red">off</span>';
+    if (b.startsAt && new Date(b.startsAt) > now) return `<span class="tag yellow">starts ${fmtDate(b.startsAt)}</span>`;
+    if (b.endsAt && new Date(b.endsAt) < now) return `<span class="tag red">ended ${fmtDate(b.endsAt)}</span>`;
+    return `<span class="tag green">live</span>${b.endsAt ? ` <span class="muted small">till ${fmtDate(b.endsAt)}</span>` : ''}`;
+  };
+
+  async function loadBanners() {
+    const { items } = await api('GET', '/api/admin/banners');
+    state.banners = items;
+    table(
+      $('#banner-table'),
+      ['Image', 'Shop / title', 'Link', 'Order', 'Status', 'Taps', 'Actions'],
+      items.map((b) => `<tr>
+        <td><img class="banner-thumb" src="${API}${esc(b.imageUrl)}" alt=""></td>
+        <td>${esc(b.title) || '<span class="muted">—</span>'}</td>
+        <td class="small">${b.link ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">${esc(b.link.length > 40 ? b.link.slice(0, 40) + '…' : b.link)}</a>` : '<span class="muted">no link</span>'}</td>
+        <td>${b.sortOrder}</td>
+        <td>${bannerStatus(b)}</td>
+        <td><b>${b.clicks || 0}</b></td>
+        <td><div class="actions">
+          <button class="btn sm" data-act="banner-edit" data-id="${b._id}">Edit</button>
+          <button class="btn sm" data-act="banner-toggle" data-id="${b._id}" data-on="${!b.isActive}">${b.isActive ? 'Switch off' : 'Switch on'}</button>
+          <button class="btn sm danger" data-act="banner-del" data-id="${b._id}">Delete</button>
+        </div></td></tr>`),
+      'No banners yet — tap "+ Add banner"'
+    );
+  }
+
+  /** Shrink to max 1200px wide, JPEG (PNG kept if it has transparency is not worth it here). */
+  function fileToBannerDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\//.test(file.type)) return reject(new Error('Please choose an image file'));
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, 1200 / img.naturalWidth);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.85;
+        let out = c.toDataURL('image/jpeg', q);
+        while (out.length > 1100000 && q > 0.4) out = c.toDataURL('image/jpeg', (q -= 0.1));
+        resolve(out);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not read that image'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function editBanner(b = {}) {
+    const form = await modal(
+      b._id ? 'Edit banner' : 'Add banner',
+      `${b._id ? `<img class="banner-preview" id="banner-preview" src="${API}${esc(b.imageUrl)}" alt="">` : '<img class="banner-preview hidden" id="banner-preview" alt="">'}
+       <label>${b._id ? 'Replace image (optional)' : 'Banner image'} — best 1200 × 400
+         <input type="file" name="image" id="banner-file" accept="image/*" ${b._id ? '' : 'required'}></label>
+       <label>Shop name / title (for your records)<input name="title" maxlength="80" value="${esc(b.title)}" placeholder="Sharma Sweets, Baguiati"></label>
+       <label>Link opened on tap (optional)<input name="link" type="url" maxlength="500" value="${esc(b.link)}" placeholder="https://wa.me/91XXXXXXXXXX or https://maps.app.goo.gl/..."></label>
+       <div class="grid2">
+         <label>Order (smaller shows first)<input name="sortOrder" type="number" step="1" value="${b.sortOrder ?? 0}"></label>
+         <label class="check" style="align-self:end"><input type="checkbox" name="isActive" ${b.isActive !== false ? 'checked' : ''}> Show to riders</label>
+       </div>
+       <div class="grid2">
+         <label>Start showing (optional)<input name="startsAt" type="datetime-local" value="${toLocalInput(b.startsAt)}"></label>
+         <label>Stop showing (optional)<input name="endsAt" type="datetime-local" value="${toLocalInput(b.endsAt)}"></label>
+       </div>`
+    );
+    if (!form || form === 'rejected') return;
+    const f = new FormData(form);
+    const body = {
+      title: f.get('title'),
+      link: f.get('link'),
+      sortOrder: Number(f.get('sortOrder')) || 0,
+      isActive: f.get('isActive') === 'on',
+      startsAt: f.get('startsAt') ? new Date(f.get('startsAt')).toISOString() : null,
+      endsAt: f.get('endsAt') ? new Date(f.get('endsAt')).toISOString() : null,
+    };
+    try {
+      const file = f.get('image');
+      if (file && file.size) body.image = await fileToBannerDataUrl(file);
+      if (b._id) await api('PUT', `/api/admin/banners/${b._id}`, body);
+      else await api('POST', '/api/admin/banners', body);
+      toast('Banner saved');
+      loadBanners();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  // Live preview of the chosen image inside the modal.
+  $('#modal-body').addEventListener('change', (e) => {
+    if (e.target.id !== 'banner-file') return;
+    const file = e.target.files[0];
+    const p = $('#banner-preview');
+    if (!file || !p) return;
+    p.src = URL.createObjectURL(file);
+    p.classList.remove('hidden');
+  });
+
+  $('#banner-add').addEventListener('click', () => editBanner());
 
   /* --------------------------- Android app APK ------------------------- */
 

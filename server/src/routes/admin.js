@@ -13,7 +13,9 @@ const { getIO } = require('../sockets/io');
 const config = require('../config');
 const rides = require('../services/rideService');
 const releases = require('../services/appRelease');
-const { AppRelease, RideFeedback } = require('../models');
+const { AppRelease, RideFeedback, AdBanner } = require('../models');
+const { parseDataUrl } = require('../utils/image');
+const banners = require('./banners');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('ADMIN'));
@@ -157,6 +159,71 @@ router.put('/landmarks/:id', async (req, res) => {
 router.delete('/landmarks/:id', async (req, res) => {
   await Route.updateMany({}, { $pull: { orderedLandmarks: req.params.id } });
   await Landmark.deleteOne({ _id: req.params.id });
+  res.json({ ok: true });
+});
+
+/* ------------------------------ Ad banners ---------------------------- */
+
+const BANNER_MAX_BYTES = 900 * 1024;
+
+/** Validate admin input; image is a data: URL (required when creating). */
+function bannerFields(b, creating) {
+  const out = {};
+  if (b.title !== undefined) out.title = String(b.title || '').trim().slice(0, 80);
+  if (b.link !== undefined) {
+    const link = String(b.link || '').trim();
+    if (link && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(link)) throw new HttpError(400, 'Link must start with http:// or https:// (for example https://myshop.com)');
+    out.link = link;
+  }
+  if (b.isActive !== undefined) out.isActive = truthy(b.isActive);
+  if (b.sortOrder !== undefined) out.sortOrder = Number(b.sortOrder) || 0;
+  for (const k of ['startsAt', 'endsAt']) {
+    if (b[k] !== undefined) {
+      const d = b[k] ? new Date(b[k]) : null;
+      if (d && Number.isNaN(d.getTime())) throw new HttpError(400, 'Invalid date');
+      out[k] = d;
+    }
+  }
+  if (b.image) {
+    const { buffer, mime } = parseDataUrl(b.image, BANNER_MAX_BYTES);
+    out.image = buffer;
+    out.mime = mime;
+  } else if (creating) throw new HttpError(400, 'Choose a banner image');
+  return out;
+}
+
+const adminBannerView = (b) => ({
+  ...banners.view(b),
+  isActive: b.isActive,
+  sortOrder: b.sortOrder,
+  startsAt: b.startsAt,
+  endsAt: b.endsAt,
+  clicks: b.clicks,
+  createdAt: b.createdAt,
+  updatedAt: b.updatedAt,
+});
+
+/** GET /api/admin/banners — all banners, with tap counts. */
+router.get('/banners', async (_req, res) => {
+  const items = await AdBanner.find().sort({ sortOrder: 1, createdAt: -1 }).lean();
+  res.json({ items: items.map(adminBannerView) });
+});
+
+/** POST /api/admin/banners { image (data URL), title?, link?, isActive?, sortOrder?, startsAt?, endsAt? } */
+router.post('/banners', async (req, res) => {
+  const b = await AdBanner.create(bannerFields(req.body || {}, true));
+  res.status(201).json({ item: adminBannerView(b.toObject()) });
+});
+
+/** PUT /api/admin/banners/:id — any of the fields above; image only when replacing it. */
+router.put('/banners/:id', async (req, res) => {
+  const b = await AdBanner.findByIdAndUpdate(req.params.id, { $set: bannerFields(req.body || {}, false) }, { new: true }).lean();
+  if (!b) throw new HttpError(404, 'Banner not found');
+  res.json({ item: adminBannerView(b) });
+});
+
+router.delete('/banners/:id', async (req, res) => {
+  await AdBanner.deleteOne({ _id: req.params.id });
   res.json({ ok: true });
 });
 

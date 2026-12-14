@@ -12,7 +12,7 @@
 
 <ion-content>
   <div class="page">
-    <h1 class="hello">{{ 'home.hello' | t: { name: session.user()?.name?.split(' ')?.[0] } }}</h1>
+    <og-ad-banners></og-ad-banners>
 
     <!-- Late-cancellation lock -->
     @if (penalty(); as p) {

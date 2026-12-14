@@ -1,0 +1,129 @@
+import { Component, DestroyRef, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { ApiService } from '../core/api.service';
+import { openExternal } from '../core/util';
+
+interface Banner {
+  _id: string;
+  title: string;
+  link: string;
+  imageUrl: string;
+}
+
+const SLIDE_MS = 4000;
+const RESUME_MS = 6000;
+
+/**
+ * Small auto-sliding advertisement strip (rider home). Banners, links and order are managed in
+ * Admin -> Ad Banners. Swipe works natively (CSS scroll-snap, smooth on old phones); tapping opens
+ * the link in the phone's browser. Hidden when there are no active banners.
+ */
+@Component({
+  selector: 'og-ad-banners',
+  standalone: true,
+  template: `
+    @if (items().length) {
+      <div class="ads" role="region" aria-label="Offers">
+        <div class="track" #track (scroll)="onScroll()" (touchstart)="pause()" (pointerdown)="pause()">
+          @for (b of items(); track b._id; let i = $index) {
+            <button type="button" class="slide" (click)="open(b)" [attr.aria-label]="b.title || 'Ad'">
+              <img [src]="b.imageUrl" [alt]="b.title" [attr.loading]="i === 0 ? 'eager' : 'lazy'" decoding="async" draggable="false" />
+            </button>
+          }
+        </div>
+        <span class="tag">Ad</span>
+        @if (items().length > 1) {
+          <div class="dots">
+            @for (b of items(); track b._id; let i = $index) {
+              <i [class.on]="i === index()"></i>
+            }
+          </div>
+        }
+      </div>
+    }
+  `,
+  styles: [
+    `
+      :host { display: block; }
+      .ads { position: relative; border-radius: 16px; overflow: hidden; background: #1f2937; aspect-ratio: 3 / 1; }
+      .track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+      .track::-webkit-scrollbar { display: none; }
+      .slide { flex: 0 0 100%; height: 100%; scroll-snap-align: start; padding: 0; background: none; border: 0; }
+      .slide img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+      .tag { position: absolute; top: 6px; left: 6px; background: rgba(0, 0, 0, 0.55); color: #e5e7eb; font-size: 10px; font-weight: 700;
+        padding: 1px 6px; border-radius: 6px; pointer-events: none; }
+      .dots { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+      .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.5); transition: width 0.2s; }
+      .dots i.on { width: 16px; background: #facc15; }
+    `,
+  ],
+})
+export class AdBannersComponent implements OnInit {
+  private api = inject(ApiService);
+  private destroyRef = inject(DestroyRef);
+  private track = viewChild<ElementRef<HTMLDivElement>>('track');
+
+  readonly items = signal<Banner[]>([]);
+  readonly index = signal(0);
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
+  private raf = 0;
+
+  ngOnInit() {
+    void this.load();
+    const onVis = () => (document.hidden ? this.stop() : this.start());
+    document.addEventListener('visibilitychange', onVis);
+    this.destroyRef.onDestroy(() => {
+      this.stop();
+      if (this.resumeTimer) clearTimeout(this.resumeTimer);
+      document.removeEventListener('visibilitychange', onVis);
+    });
+  }
+
+  private async load() {
+    try {
+      const { items } = await this.api.get<{ items: Banner[] }>('/api/banners');
+      this.items.set(items.map((b) => ({ ...b, imageUrl: this.api.baseUrl + b.imageUrl })));
+      this.start();
+    } catch {
+      /* no banners: the strip stays hidden */
+    }
+  }
+
+  private start() {
+    this.stop();
+    if (this.items().length < 2) return;
+    this.timer = setInterval(() => this.go((this.index() + 1) % this.items().length), SLIDE_MS);
+  }
+
+  private stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** The rider is swiping: stop auto-sliding for a moment. */
+  pause() {
+    this.stop();
+    if (this.resumeTimer) clearTimeout(this.resumeTimer);
+    this.resumeTimer = setTimeout(() => this.start(), RESUME_MS);
+  }
+
+  private go(i: number) {
+    const el = this.track()?.nativeElement;
+    if (!el) return;
+    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  }
+
+  onScroll() {
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(() => {
+      const el = this.track()?.nativeElement;
+      if (el && el.clientWidth) this.index.set(Math.round(el.scrollLeft / el.clientWidth));
+    });
+  }
+
+  open(b: Banner) {
+    if (!b.link) return;
+    void this.api.post(`/api/banners/${b._id}/click`).catch(() => undefined);
+    void openExternal(b.link);
+  }
+}

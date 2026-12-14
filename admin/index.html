@@ -38,6 +38,7 @@
           <a data-view="rides">🚕 Rides</a>
           <a data-view="feedback">⭐ Rider Feedback <span class="pill" id="badge-feedback"></span></a>
           <a data-view="settings">⚙️ Payment Settings</a>
+          <a data-view="banners">📢 Ad Banners</a>
           <a data-view="apk">🤖 Android App</a>
         </nav>
         <button class="btn ghost" id="change-pw">🔑 Change my password</button>
@@ -195,6 +196,15 @@
               <span class="muted small" id="settings-saved"></span>
             </div>
           </form>
+        </section>
+
+        <!-- Ad banners on the rider home screen -->
+        <section data-section="banners" class="hidden">
+          <div class="toolbar">
+            <p class="muted small" style="margin:0;flex:1">These slide on the rider home screen (auto every 4 seconds). Tapping one opens its link in the browser. Best image size: <b>1200 × 400</b> (3:1). Riders see changes within ~5 minutes.</p>
+            <button class="btn primary" id="banner-add">+ Add banner</button>
+          </div>
+          <div class="table-wrap"><table id="banner-table"></table></div>
         </section>
 
         <!-- Android app releases -->

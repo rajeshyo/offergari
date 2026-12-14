@@ -54,6 +54,7 @@ import { UiService } from '../../../core/ui.service';
 import { metresBetween, openExternal, whatsappLink } from '../../../core/util';
 import { VEHICLES } from '../../../core/vehicles';
 import { LandmarkPickerComponent } from '../../../shared/landmark-picker.component';
+import { AdBannersComponent } from '../../../shared/ad-banners.component';
 import { LangToggleComponent } from '../../../shared/lang-toggle.component';
 import { LogoComponent } from '../../../shared/logo.component';
 import { SharingInfoComponent } from '../../../shared/sharing-info.component';
@@ -81,6 +82,7 @@ const localInput = (d: Date) => {
   selector: 'app-rider-home',
   standalone: true,
   imports: [
+    AdBannersComponent,
     FormsModule,
     VehicleIconComponent,
     IonHeader,
