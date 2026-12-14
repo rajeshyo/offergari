@@ -31,8 +31,12 @@ function createApp() {
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          'connect-src': ["'self'", 'ws:', 'wss:'],
-          'img-src': ["'self'", 'data:', 'blob:'],
+          // tiles.openfreemap.org: the free OpenStreetMap map (style, tiles, fonts, icons) in the web app
+          'connect-src': ["'self'", 'ws:', 'wss:', 'https://tiles.openfreemap.org'],
+          'img-src': ["'self'", 'data:', 'blob:', 'https://tiles.openfreemap.org'],
+          // the map draws in a background worker created from a blob: URL
+          'worker-src': ["'self'", 'blob:'],
+          'child-src': ["'self'", 'blob:'],
           // TLS is terminated by the reverse proxy; don't force-upgrade on plain-http dev.
           'upgrade-insecure-requests': null,
         },
