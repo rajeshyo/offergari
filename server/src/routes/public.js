@@ -8,11 +8,10 @@ const { Landmark, Route } = require('../models');
 const { requireAuth } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { getSettings } = require('../services/settings');
-const { nearest, round, boundingBox } = require('../utils/geo');
+const landmarkSearch = require('../services/landmarkSearch');
 const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO } = require('../utils/pricing');
 
 const router = express.Router();
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** GET /api/config — values the app needs at runtime. */
 router.get('/config', async (_req, res) => {
@@ -33,24 +32,42 @@ router.get('/config', async (_req, res) => {
   });
 });
 
-/** GET /api/landmarks?q=axis&zone=...&popular=1&limit=50 */
+/**
+ * GET /api/landmarks?q=axis&zone=...&popular=1&limit=50&lat=..&lng=..
+ * Searched in server memory (services/landmarkSearch.js): no database query per keystroke.
+ * lat/lng (optional) rank nearby places higher.
+ */
+function landmarkQuery(src) {
+  const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+  return {
+    q: String(src.q || '').slice(0, 60),
+    zone: src.zone ? String(src.zone) : undefined,
+    popular: src.popular === true || src.popular === '1' || src.popular === 'true' || src.popular === 1,
+    limit: Number(src.limit) || 50,
+    lat: num(src.lat),
+    lng: num(src.lng),
+  };
+}
+
 router.get('/landmarks', requireAuth, async (req, res) => {
-  const { q, zone, popular } = req.query;
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const filter = { isActive: true };
-  if (zone) filter.zone = String(zone);
-  if (popular === '1' || popular === 'true') filter.isPopular = true;
-  if (q && String(q).trim()) {
-    const re = new RegExp(escapeRe(String(q).trim()), 'i');
-    filter.$or = [{ name: re }, { bnName: re }, { zone: re }];
-  }
-  const items = await Landmark.find(filter).sort({ isPopular: -1, zone: 1, name: 1 }).limit(limit).lean();
+  const items = await landmarkSearch.search(landmarkQuery(req.query));
+  res.set('Cache-Control', 'private, max-age=120'); // the phone may reuse the same answer for 2 minutes
   res.json({ items });
+});
+
+/**
+ * POST /api/landmarks/search { q, zone?, popular?, limit?, lat?, lng? } — same as GET, used by the app:
+ * one fixed address means the browser's CORS pre-check (OPTIONS) is sent once per 2 hours
+ * instead of before every search.
+ */
+router.post('/landmarks/search', requireAuth, async (req, res) => {
+  res.json({ items: await landmarkSearch.search(landmarkQuery(req.body || {})) });
 });
 
 /** GET /api/landmarks/zones */
 router.get('/landmarks/zones', requireAuth, async (_req, res) => {
-  res.json({ zones: (await Landmark.distinct('zone', { isActive: true })).sort() });
+  res.set('Cache-Control', 'private, max-age=600');
+  res.json({ zones: await landmarkSearch.zones() });
 });
 
 /** GET /api/landmarks/nearest?lat=..&lng=..&limit=5 — auto-detect pickup via Haversine. */
@@ -59,26 +76,7 @@ router.get('/landmarks/nearest', requireAuth, async (req, res) => {
   const lng = Number(req.query.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(400, 'lat & lng required');
   const limit = Math.min(Number(req.query.limit) || 5, 20);
-
-  // Widen the search box until something is found (max ~20 km).
-  let pool = [];
-  for (const km of [1, 3, 8, 20]) {
-    const b = boundingBox(lat, lng, km);
-    pool = await Landmark.find({
-      isActive: true,
-      lat: { $gte: b.minLat, $lte: b.maxLat },
-      lng: { $gte: b.minLng, $lte: b.maxLng },
-    }).lean();
-    if (pool.length >= limit) break;
-  }
-  const ranked = [];
-  const rest = [...pool];
-  while (rest.length && ranked.length < limit) {
-    const best = nearest(lat, lng, rest);
-    ranked.push({ ...best.item, distanceKm: round(best.distanceKm, 2) });
-    rest.splice(rest.indexOf(best.item), 1);
-  }
-  res.json({ items: ranked });
+  res.json({ items: await landmarkSearch.nearest(lat, lng, limit) });
 });
 
 /** GET /api/fares/estimate?pickupId=..&dropId=.. — recommended fare for every vehicle type. */

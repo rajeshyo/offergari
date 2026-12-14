@@ -17,6 +17,8 @@ export interface RegisterInput {
   vehicleType?: VehicleType;
   vehicleNumber?: string;
   upiId?: string;
+  acceptTerms?: boolean;
+  termsVersion?: string;
 }
 
 @Injectable({ providedIn: 'root' })

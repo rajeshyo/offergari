@@ -16,4 +16,9 @@ const landmarkSchema = new mongoose.Schema(
 
 landmarkSchema.index({ zone: 1, name: 1 }, { unique: true });
 
+// Any change refreshes the in-memory search list (services/landmarkSearch.js).
+const refreshSearch = () => require('../services/landmarkSearch').invalidate();
+landmarkSchema.post(['save', 'updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete', 'insertMany', 'bulkWrite'], refreshSearch);
+landmarkSchema.post('deleteOne', { document: true, query: false }, refreshSearch);
+
 module.exports = mongoose.model('Landmark', landmarkSchema);

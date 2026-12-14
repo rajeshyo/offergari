@@ -112,7 +112,23 @@
         </label>
       }
 
-      <ion-button type="submit" expand="block" class="cta" [disabled]="busy()">
+      @if (mode() === 'register') {
+        <div class="terms-box" [class.ok]="agree">
+          <b>{{ 'terms.boxTitle' | t }}</b>
+          <ul>
+            <li>{{ 'terms.point1' | t }}</li>
+            <li>{{ 'terms.point2' | t }}</li>
+            <li>{{ 'terms.point3' | t }}</li>
+          </ul>
+          <label class="agree">
+            <input type="checkbox" name="agree" [(ngModel)]="agree" />
+            <span class="box">{{ agree ? '✓' : '' }}</span>
+            <span>{{ 'terms.agree1' | t }} <a routerLink="/legal/terms">{{ 'menu.terms' | t }}</a> {{ 'terms.and' | t }} <a routerLink="/legal/privacy">{{ 'menu.privacy' | t }}</a>{{ 'terms.agree2' | t }}</span>
+          </label>
+        </div>
+      }
+
+      <ion-button type="submit" expand="block" class="cta" [disabled]="busy() || (mode() === 'register' && !agree)">
         @if (busy()) {
           <ion-spinner name="crescent"></ion-spinner>
         } @else {

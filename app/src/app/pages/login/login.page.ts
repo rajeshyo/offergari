@@ -1,3 +1,4 @@
+import { TERMS_VERSION } from '../../core/legal-version';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -47,6 +48,8 @@ export class LoginPage {
   vehicleType: VehicleType | null = null;
   vehicleNumber = '';
   upiId = '';
+  agree = false;
+  readonly termsVersion = TERMS_VERSION;
 
   isDriverSignup = computed(() => this.role() === 'DRIVER' && this.mode() === 'register');
 
@@ -69,6 +72,7 @@ export class LoginPage {
     }
     if (this.mode() === 'register') {
       if (this.name.trim().length < 2) return this.i18n.t('login.errName');
+      if (!this.agree) return this.i18n.t('terms.errAgree');
       if (this.role() === 'DRIVER') {
         if (!this.vehicleType) return this.i18n.t('login.errVehicle');
         if (this.vehicleNumber.trim().length < 4) return this.i18n.t('login.errVehicleNo');
@@ -103,6 +107,8 @@ export class LoginPage {
           phone: this.phone,
           password: this.password,
           role: this.role(),
+          acceptTerms: true,
+          termsVersion: TERMS_VERSION,
           ...(this.role() === 'DRIVER'
             ? { vehicleType: this.vehicleType!, vehicleNumber: this.vehicleNumber.trim(), upiId: this.upiId.trim() }
             : {}),

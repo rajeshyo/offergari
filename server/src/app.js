@@ -39,7 +39,8 @@ function createApp() {
       },
     })
   );
-  app.use(cors({ origin: corsOrigin, credentials: true }));
+  // maxAge: the phone remembers the CORS pre-check for 2 h instead of sending an extra OPTIONS request before every call
+  app.use(cors({ origin: corsOrigin, credentials: true, maxAge: 7200 }));
   app.use(express.json({ limit: '6mb' })); // driver document photos (base64)
   if (config.env !== 'test') app.use(morgan(config.env === 'production' ? 'combined' : 'dev'));
 

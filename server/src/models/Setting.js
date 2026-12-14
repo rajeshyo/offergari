@@ -10,6 +10,7 @@ const settingSchema = new mongoose.Schema(
     companyUpiId: { type: String, trim: true, default: '' },
     companyUpiName: { type: String, trim: true, default: '' },
     supportWhatsApp: { type: String, trim: true, default: '' },
+    landmarkImport: { type: String, default: '' }, // hash of the bundled landmark lists last imported (key "landmark-import")
   },
   { timestamps: true }
 );

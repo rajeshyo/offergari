@@ -11,6 +11,9 @@ export interface Coords {
 /** GPS via @capacitor/geolocation (no map SDK). */
 @Injectable({ providedIn: 'root' })
 export class LocationService {
+  /** Last position we got (used only to rank nearby places in search). */
+  lastKnown: Coords | null = null;
+
   async ensurePermission(): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) return true;
     let p = await Geolocation.checkPermissions();
@@ -27,7 +30,8 @@ export class LocationService {
         timeout: 12000,
         maximumAge: 15000,
       });
-      return { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      this.lastKnown = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      return this.lastKnown;
     } catch (e) {
       console.warn('[gps]', e);
       return null;

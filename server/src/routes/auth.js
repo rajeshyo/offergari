@@ -27,9 +27,13 @@ router.post('/register', limiter, async (req, res) => {
   if (!PHONE_RE.test(phone)) throw new HttpError(400, 'Enter a valid 10-digit mobile number');
   if (!password || String(password).length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
   if (!['RIDER', 'DRIVER'].includes(role)) throw new HttpError(400, 'Invalid role');
+  // New app versions send acceptTerms; older installed versions don't send it at all.
+  const accept = req.body?.acceptTerms;
+  if (accept !== undefined && accept !== true) throw new HttpError(400, 'Please tick "I agree" to the Terms & Conditions');
   if (await User.exists({ phone })) throw new HttpError(409, 'This number is already registered. Please login.');
 
   const doc = { name: String(name).trim(), phone, password: String(password), role };
+  if (accept === true) Object.assign(doc, { termsAcceptedAt: new Date(), termsVersion: String(req.body?.termsVersion || '').slice(0, 20) });
   if (role === 'DRIVER') {
     if (!VEHICLE_TYPES.includes(vehicleType)) throw new HttpError(400, 'Select your vehicle type');
     if (!vehicleNumber || String(vehicleNumber).trim().length < 4) throw new HttpError(400, 'Enter your vehicle number');

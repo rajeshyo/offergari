@@ -10,6 +10,7 @@ import { ConfigService } from '../../core/config.service';
 import { I18nService } from '../../core/i18n.service';
 import { LangToggleComponent } from '../../shared/lang-toggle.component';
 import { LogoComponent } from '../../shared/logo.component';
+import { TERMS_VERSION } from '../../core/legal-version';
 
 interface Section {
   h: string;
@@ -17,7 +18,7 @@ interface Section {
 }
 type Doc = { title: string; updated: string; sections: Section[] };
 
-const LAST_UPDATED = '10 Dec 2026';
+const LAST_UPDATED = TERMS_VERSION;
 
 const TERMS: Record<'en' | 'bn', Doc> = {
   en: {
@@ -54,10 +55,17 @@ const TERMS: Record<'en' | 'bn', Doc> = {
       { h: '7. Payments', p: [
         'UPI payments go from your UPI app directly to the receiver. OfferGari cannot reverse a UPI payment; contact your bank or UPI app for disputes about a transfer.',
       ] },
-      { h: '8. Liability', p: [
-        'OfferGari provides the app "as is". To the extent the law allows, OfferGari is not liable for the acts of passengers or drivers, for delays, or for loss of or damage to goods. Nothing here limits rights you have under Indian consumer law.',
+      { h: '8. Your responsibility and OfferGari\'s liability', p: [
+        'OfferGari only provides the app that lets passengers and drivers find each other. The ride, the parcel delivery and the payment are an agreement directly between the passenger and the driver.',
+        'Every passenger and every driver is fully responsible for their own actions, behaviour, safety, belongings, parcels, payments and for following the law (driving licence, permits, traffic rules, helmets, seat belts).',
+        'To the fullest extent the law allows, OfferGari, its owners and staff are not responsible or liable for any accident, injury, death, illness, loss, theft, damage to vehicles, goods or parcels, delay, missed trip, fare or payment dispute, misbehaviour, harassment or any other incident that happens before, during or after a ride or delivery booked through the app.',
+        'Any claim about such an incident must be made against the person responsible (the driver or the passenger) and, where relevant, their insurance or the police. OfferGari will help by sharing trip details with the police when the law requires it.',
+        'OfferGari provides the app "as is" and does not guarantee that a driver will be available, that the app will work without interruption, or that locations and fare suggestions are exact. Nothing in these terms takes away rights that cannot be excluded under Indian law, including consumer law.',
       ] },
-      { h: '9. Changes and law', p: [
+      { h: '9. Map and location data', p: [
+        'Location names and positions in the app include data from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Check the pickup point on the ground; report wrong places to support.',
+      ] },
+      { h: '10. Changes and law', p: [
         'We may update these terms; the app shows the date of the latest version. These terms are governed by the laws of India and the courts of Kolkata, West Bengal.',
       ] },
     ],
@@ -96,10 +104,17 @@ const TERMS: Record<'en' | 'bn', Doc> = {
       { h: '৭. পেমেন্ট', p: [
         'UPI পেমেন্ট আপনার UPI অ্যাপ থেকে সরাসরি প্রাপকের কাছে যায়। OfferGari UPI পেমেন্ট ফেরত দিতে পারে না; লেনদেন নিয়ে সমস্যা হলে আপনার ব্যাংক বা UPI অ্যাপে যোগাযোগ করুন।',
       ] },
-      { h: '৮. দায়', p: [
-        'OfferGari অ্যাপটি "যেমন আছে" ভিত্তিতে দেয়। আইন যতটা অনুমতি দেয়, যাত্রী বা চালকের কাজ, দেরি বা জিনিসের ক্ষতির জন্য OfferGari দায়ী নয়। ভারতীয় ভোক্তা আইনে আপনার অধিকার এতে সীমিত হয় না।',
+      { h: '৮. আপনার দায়িত্ব ও OfferGari-র দায়', p: [
+        'OfferGari শুধু একটি অ্যাপ দেয় যার মাধ্যমে যাত্রী ও চালক একে অপরকে খুঁজে পান। রাইড, পার্সেল ডেলিভারি ও পেমেন্ট সরাসরি যাত্রী ও চালকের মধ্যে চুক্তি।',
+        'প্রত্যেক যাত্রী ও চালক নিজের কাজ, আচরণ, নিরাপত্তা, জিনিসপত্র, পার্সেল, পেমেন্ট এবং আইন মেনে চলার (ড্রাইভিং লাইসেন্স, পারমিট, ট্রাফিক নিয়ম, হেলমেট, সিট বেল্ট) জন্য সম্পূর্ণ দায়ী।',
+        'আইন যতটা অনুমতি দেয়, অ্যাপে বুক করা রাইড বা ডেলিভারির আগে, চলাকালীন বা পরে কোনো দুর্ঘটনা, আঘাত, মৃত্যু, অসুস্থতা, ক্ষতি, চুরি, গাড়ি বা জিনিস বা পার্সেলের ক্ষতি, দেরি, ছুটে যাওয়া যাত্রা, ভাড়া বা পেমেন্ট নিয়ে বিবাদ, দুর্ব্যবহার, হয়রানি বা অন্য যেকোনো ঘটনার জন্য OfferGari, এর মালিক ও কর্মীরা দায়ী নন।',
+        'এমন ঘটনার দাবি দায়ী ব্যক্তির (চালক বা যাত্রী) বিরুদ্ধে এবং প্রয়োজনে তাঁর বিমা বা পুলিশের কাছে করতে হবে। আইন অনুযায়ী প্রয়োজন হলে OfferGari পুলিশকে যাত্রার তথ্য দিয়ে সাহায্য করবে।',
+        'OfferGari অ্যাপটি "যেমন আছে" ভিত্তিতে দেয়; চালক পাওয়া, অ্যাপ সবসময় চালু থাকা বা লোকেশন ও ভাড়ার প্রস্তাব একদম নির্ভুল হওয়ার নিশ্চয়তা দেয় না। ভারতীয় আইনে (ভোক্তা আইন সহ) যে অধিকার বাদ দেওয়া যায় না, তা এই শর্তে কমে না।',
       ] },
-      { h: '৯. পরিবর্তন ও আইন', p: [
+      { h: '৯. ম্যাপ ও লোকেশনের তথ্য', p: [
+        'অ্যাপের জায়গার নাম ও অবস্থানে OpenStreetMap-এর তথ্য রয়েছে, © OpenStreetMap contributors, Open Database License অনুযায়ী (openstreetmap.org/copyright)। পিকআপ পয়েন্ট নিজে দেখে নিন; ভুল জায়গা সাপোর্টে জানান।',
+      ] },
+      { h: '১০. পরিবর্তন ও আইন', p: [
         'আমরা এই শর্তাবলী আপডেট করতে পারি; অ্যাপে সর্বশেষ সংস্করণের তারিখ দেখানো থাকে। এই শর্তাবলী ভারতের আইন এবং কলকাতা, পশ্চিমবঙ্গের আদালতের অধীন।',
       ] },
     ],

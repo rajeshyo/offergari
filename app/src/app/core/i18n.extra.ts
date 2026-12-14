@@ -28,6 +28,23 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   // ---- ride history ----
   'menu.history': { en: 'Ride history', bn: 'রাইডের ইতিহাস' },
   'menu.earnings': { en: 'Earnings report', bn: 'আয়ের হিসাব' },
+  'terms.boxTitle': { en: 'Before you sign up', bn: 'সাইন আপের আগে জেনে নিন' },
+  'terms.point1': {
+    en: 'OfferGari only connects passengers and drivers. It is not a transport company and does not own vehicles.',
+    bn: 'OfferGari শুধু যাত্রী ও চালককে যুক্ত করে। এটি পরিবহন সংস্থা নয় এবং কোনো গাড়ির মালিক নয়।',
+  },
+  'terms.point2': {
+    en: 'You are responsible for your own actions, safety, belongings and payments during every ride or delivery.',
+    bn: 'প্রতিটি রাইড বা ডেলিভারিতে নিজের কাজ, নিরাপত্তা, জিনিসপত্র ও পেমেন্টের দায়িত্ব আপনার।',
+  },
+  'terms.point3': {
+    en: 'As far as the law allows, OfferGari is not responsible for accidents, injury, loss, theft, damage, delays, disputes or anyone\'s behaviour.',
+    bn: 'আইন যতটা অনুমতি দেয়, দুর্ঘটনা, আঘাত, ক্ষতি, চুরি, দেরি, বিবাদ বা কারও আচরণের জন্য OfferGari দায়ী নয়।',
+  },
+  'terms.agree1': { en: 'I have read and agree to the', bn: 'আমি' },
+  'terms.and': { en: 'and', bn: 'ও' },
+  'terms.agree2': { en: '.', bn: ' পড়েছি এবং মেনে নিচ্ছি।' },
+  'terms.errAgree': { en: 'Please tick "I agree" to the Terms & Conditions to sign up', bn: 'সাইন আপ করতে শর্তাবলীতে "আমি মেনে নিচ্ছি" টিক দিন' },
   'earn.title': { en: 'Earnings', bn: 'আয়ের হিসাব' },
   'earn.today': { en: 'Today', bn: 'আজ' },
   'earn.week': { en: 'This week', bn: 'এই সপ্তাহ' },

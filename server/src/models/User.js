@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['RIDER', 'DRIVER', 'ADMIN'], default: 'RIDER', index: true },
     fcmToken: { type: String, default: '' },
     lang: { type: String, enum: ['en', 'bn'], default: 'en' }, // language of push messages
+    termsAcceptedAt: { type: Date, default: null }, // ticked "I agree" at sign-up
+    termsVersion: { type: String, default: '' },
     // Only one device may be logged in (riders + drivers): the JWT carries this id.
     activeSessionId: { type: String, default: null, select: false },
     photoUrl: { type: String, default: '' },

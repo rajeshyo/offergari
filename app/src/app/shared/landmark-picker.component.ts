@@ -21,6 +21,7 @@ import { locateOutline, locationOutline, starOutline } from 'ionicons/icons';
 import { ApiService } from '../core/api.service';
 import { I18nService, TranslatePipe, ZonePipe } from '../core/i18n.service';
 import { LocationService } from '../core/location.service';
+import { LandmarkSearchService } from '../core/landmark-search.service';
 import { Landmark } from '../core/models';
 
 interface Group {
@@ -60,7 +61,7 @@ interface Group {
       <ion-toolbar>
         <ion-searchbar
           [placeholder]="'picker.search' | t"
-          [debounce]="250"
+          [debounce]="300"
           [(ngModel)]="query"
           (ionInput)="search()"
           animated="true"
@@ -114,7 +115,9 @@ export class LandmarkPickerComponent implements OnInit {
   private api = inject(ApiService);
   private modalCtrl = inject(ModalController);
   private location = inject(LocationService);
+  private lmSearch = inject(LandmarkSearchService);
   i18n = inject(I18nService);
+  private seq = 0;
 
   @Input() mode: 'pickup' | 'drop' = 'drop';
   @Input() excludeId?: string;
@@ -132,13 +135,20 @@ export class LandmarkPickerComponent implements OnInit {
     void this.search();
   }
 
+  /** Runs when typing pauses (300 ms). Cached / filtered on the phone when possible; stale answers are ignored. */
   async search(): Promise<void> {
-    this.loading.set(true);
+    const q = this.query.trim();
+    if (q.length === 1) return; // wait for a second letter
+    const my = ++this.seq;
+    const slow = setTimeout(() => my === this.seq && this.loading.set(true), 150); // no spinner flash for cached answers
     try {
-      const { items } = await this.api.get<{ items: Landmark[] }>('/api/landmarks', { q: this.query, limit: 150 });
-      this.setItems(items);
+      const items = await this.lmSearch.search(q);
+      if (my === this.seq) this.setItems(items);
+    } catch {
+      /* keep the previous list (offline etc.) */
     } finally {
-      this.loading.set(false);
+      clearTimeout(slow);
+      if (my === this.seq) this.loading.set(false);
     }
   }
 
