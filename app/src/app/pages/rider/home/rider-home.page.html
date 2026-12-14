@@ -170,7 +170,6 @@
       <div class="offer">
         <div class="offer-head">
           <span>{{ 'home.yourOffer' | t }}</span>
-          <span class="muted">{{ e.distanceKm }} km • {{ 'home.recommended' | t }} ₹{{ e.recommendedFare }}</span>
         </div>
         <div class="offer-row">
           <button class="step" (click)="step(-1)" [disabled]="offer() - 5 < minOffer()" aria-label="Minus 5">
