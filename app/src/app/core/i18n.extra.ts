@@ -3,11 +3,11 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   // ---- one language everywhere (splash, login, logo) ----
   'login.passenger': { en: 'Passenger', bn: 'যাত্রী' },
   'login.driverRole': { en: 'Driver', bn: 'ড্রাইভার' },
-  'login.foot': { en: 'OfferGari • Kolkata & Newtown', bn: 'OfferGari • কলকাতা ও নিউটাউন' },
+  'login.foot': { en: 'OfferGari • Kolkata', bn: 'OfferGari • কলকাতা' },
   'logo.tagline': { en: 'YOUR ROUTE • YOUR FARE', bn: 'আপনার রুট • আপনার ভাড়া' },
   'splash.f1': { en: 'Name your fare, drivers bid', bn: 'নিজের ভাড়া বলুন, ড্রাইভার অফার দেবে' },
   'splash.f2': { en: 'Toto • Auto • Bike • E-Bike • Cab', bn: 'টোটো • অটো • বাইক • ই-বাইক • ক্যাব' },
-  'splash.f3': { en: 'Made for Kolkata & Newtown', bn: 'কলকাতা ও নিউটাউনের নিজের অ্যাপ' },
+  'splash.f3': { en: 'Made for Kolkata', bn: 'কলকাতার নিজের অ্যাপ' },
   'splash.foot': { en: 'OfferGari • Made with ❤ in Kolkata', bn: 'OfferGari • কলকাতায় ❤ দিয়ে তৈরি' },
   'active.sos': { en: 'SOS', bn: 'জরুরি' },
 

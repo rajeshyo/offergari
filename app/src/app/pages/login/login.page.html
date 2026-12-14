@@ -140,9 +140,6 @@
         <button type="button" class="forgot" (click)="startForgot()">🔑 {{ 'login.forgot' | t }}</button>
       } @else if (mode() === 'forgot') {
         <button type="button" class="forgot back" (click)="mode.set('login')">← {{ 'login.backToLogin' | t }}</button>
-        <button type="button" class="forgot help" (click)="whatsappHelp()">
-          <ion-icon name="logo-whatsapp"></ion-icon> {{ 'login.needHelp' | t }}
-        </button>
       }
     </form>
 

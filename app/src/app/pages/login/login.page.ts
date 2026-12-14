@@ -4,14 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon, IonInput, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { carOutline, eyeOffOutline, eyeOutline, logoWhatsapp, personOutline } from 'ionicons/icons';
+import { carOutline, eyeOffOutline, eyeOutline, personOutline } from 'ionicons/icons';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { ConfigService } from '../../core/config.service';
 import { I18nService, TranslatePipe } from '../../core/i18n.service';
 import { VehicleType } from '../../core/models';
 import { UiService } from '../../core/ui.service';
-import { openExternal, whatsappLink } from '../../core/util';
 import { VEHICLES } from '../../core/vehicles';
 import { LangToggleComponent } from '../../shared/lang-toggle.component';
 import { LogoComponent } from '../../shared/logo.component';
@@ -31,7 +29,6 @@ export class LoginPage {
   private api = inject(ApiService);
   private router = inject(Router);
   private ui = inject(UiService);
-  private config = inject(ConfigService);
   i18n = inject(I18nService);
 
   readonly vehicles = VEHICLES;
@@ -54,7 +51,7 @@ export class LoginPage {
   isDriverSignup = computed(() => this.role() === 'DRIVER' && this.mode() === 'register');
 
   constructor() {
-    addIcons({ personOutline, carOutline, eyeOutline, eyeOffOutline, logoWhatsapp });
+    addIcons({ personOutline, carOutline, eyeOutline, eyeOffOutline });
   }
 
   /** Keep only digits, max 10. */
@@ -129,9 +126,4 @@ export class LoginPage {
     this.mode.set('forgot');
   }
 
-  whatsappHelp() {
-    const roleLabel = this.role() === 'DRIVER' ? 'Driver' : 'Passenger';
-    const text = `Hi OfferGari, I forgot my password. Mobile: ${this.phone || '__________'} (${roleLabel}). Please reset it.`;
-    openExternal(whatsappLink(this.config.config().supportWhatsApp, text));
-  }
 }

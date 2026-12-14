@@ -3,8 +3,8 @@ import { ApiService } from './api.service';
 import { AppConfig } from './models';
 
 const DEFAULTS: AppConfig = {
-  supportWhatsApp: '9647707373',
-  companyUpiId: '9647707373@ybl',
+  supportWhatsApp: '',
+  companyUpiId: '',
   companyUpiName: 'OfferGari',
   passPlans: { DAY: { price: 35, days: 1, label: '1 Day Pass' }, WEEK: { price: 199, days: 7, label: '7 Day Pass' } },
   bidFloorRatio: 0.85,

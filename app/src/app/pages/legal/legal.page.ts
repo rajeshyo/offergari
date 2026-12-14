@@ -6,7 +6,6 @@ import { IonContent, IonHeader, IonIcon, IonToolbar } from '@ionic/angular/stand
 import { addIcons } from 'ionicons';
 import { arrowBackOutline } from 'ionicons/icons';
 import { map } from 'rxjs';
-import { ConfigService } from '../../core/config.service';
 import { I18nService } from '../../core/i18n.service';
 import { LangToggleComponent } from '../../shared/lang-toggle.component';
 import { LogoComponent } from '../../shared/logo.component';
@@ -209,9 +208,7 @@ const PRIVACY: Record<'en' | 'bn', Doc> = {
             }
           </section>
         }
-        @if (support()) {
-          <p class="contact">WhatsApp: {{ support() }}</p>
-        }
+        <p class="contact">{{ contact() }}</p>
       </div>
     </ion-content>
   `,
@@ -229,14 +226,16 @@ export class LegalPage {
   private route = inject(ActivatedRoute);
   private location = inject(Location);
   private i18n = inject(I18nService);
-  private config = inject(ConfigService);
 
   private kind = toSignal(this.route.paramMap.pipe(map((p) => p.get('doc') || 'terms')), { initialValue: 'terms' });
   doc = computed(() => {
     const lang = this.i18n.lang() === 'bn' ? 'bn' : 'en';
     return (this.kind() === 'privacy' ? PRIVACY : TERMS)[lang];
   });
-  support = computed(() => this.config.config().supportWhatsApp);
+  // No phone number on this page: support is reached from the app menu.
+  contact = computed(() =>
+    this.i18n.lang() === 'bn' ? 'সাহায্য দরকার? অ্যাপের মেনু থেকে "WhatsApp সাপোর্ট" খুলুন।' : 'Need help? Open "WhatsApp support" from the app menu.'
+  );
 
   constructor() {
     addIcons({ arrowBackOutline });

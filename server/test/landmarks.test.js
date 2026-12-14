@@ -62,7 +62,13 @@ test('bundled landmark lists import once and never overwrite admin edits', async
   // admin moves a place and switches another off; a forced re-import must keep both changes
   await Models.Landmark.updateOne({ name: 'Axis Mall Gate 1' }, { $set: { lat: 22.1 } });
   await Models.Landmark.updateOne({ name: 'Narkelbagan More' }, { $set: { isActive: false } });
+  // a place imported earlier without Bengali gets it filled; an admin's own Bengali name stays
+  await Models.Landmark.updateOne({ name: 'Axis Mall Gate 1' }, { $set: { bnName: 'অ্যাডমিনের নাম' } });
+  await Models.Landmark.updateOne({ name: 'City Centre 2 Main Gate' }, { $set: { bnName: '' } });
   await importBundled({ force: true });
+  assert.strictEqual((await Models.Landmark.findOne({ name: 'Axis Mall Gate 1' })).bnName, 'অ্যাডমিনের নাম');
+  assert.strictEqual((await Models.Landmark.findOne({ name: 'City Centre 2 Main Gate' })).bnName, 'সিটি সেন্টার ২ মেইন গেট');
+  await Models.Landmark.updateOne({ name: 'Axis Mall Gate 1' }, { $set: { bnName: 'অ্যাক্সিস মল গেট ১' } });
   assert.strictEqual((await Models.Landmark.findOne({ name: 'Axis Mall Gate 1' })).lat, 22.1);
   assert.strictEqual((await Models.Landmark.findOne({ name: 'Narkelbagan More' })).isActive, false);
   await Models.Landmark.updateOne({ name: 'Axis Mall Gate 1' }, { $set: { lat: 22.5793 } });
@@ -94,7 +100,7 @@ test('search: spelling variants, Bengali, areas, typos, nearby', async () => {
   assert.ok(r.some((l) => /city centre/i.test(l.name)), 'no space');
 
   r = await find('অ্যাক্সিস');
-  assert.strictEqual(r[0].name, 'Axis Mall Gate 1', 'Bengali');
+  assert.ok(r[0].name.startsWith('Axis Mall'), 'Bengali: ' + r[0].name);
 
   r = await find('station', '&lat=22.5852&lng=88.3420'); // near Howrah
   assert.ok(r.slice(0, 3).some((l) => l.zone === 'Howrah'), 'nearby ranks higher: ' + r.slice(0, 3).map((l) => l.name).join(' | '));

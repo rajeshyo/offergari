@@ -1,6 +1,6 @@
 # OfferGari — Your Route • Your Fare
 
-Hyper-local, inDrive-style ride bidding app for **Kolkata & Newtown**. Riders name their fare, nearby drivers accept or counter, and the ride starts with a 4-digit PIN. There are no paid map APIs: landmarks are stored in MongoDB, distances use the Haversine formula, and drivers navigate with the free Google Maps app intent.
+Hyper-local, inDrive-style ride bidding app for **Kolkata**. Riders name their fare, nearby drivers accept or counter, and the ride starts with a 4-digit PIN. There are no paid map APIs: landmarks are stored in MongoDB, distances use the Haversine formula, and drivers navigate with the free Google Maps app intent.
 
 | Part | Stack | Folder |
 |---|---|---|

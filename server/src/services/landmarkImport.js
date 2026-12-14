@@ -46,11 +46,27 @@ async function importBundled({ force = false } = {}) {
         upsert: true,
       },
     }));
+  // Places imported earlier without a Bengali name get it now (only where it is still empty,
+  // so a Bengali name typed by an admin is never replaced).
+  const bnOps = rows
+    .filter((r) => r.zone && r.name && r.bnname)
+    .map((r) => ({
+      updateOne: {
+        filter: { zone: r.zone, name: r.name, $or: [{ bnName: '' }, { bnName: { $exists: false } }, { bnName: null }] },
+        update: { $set: { bnName: r.bnname } },
+      },
+    }));
   let added = 0;
+  let bnFilled = 0;
   for (let i = 0; i < ops.length; i += 1000) {
     const res = await Landmark.bulkWrite(ops.slice(i, i + 1000), { ordered: false });
     added += res.upsertedCount || 0;
   }
+  for (let i = 0; i < bnOps.length; i += 1000) {
+    const res = await Landmark.bulkWrite(bnOps.slice(i, i + 1000), { ordered: false });
+    bnFilled += res.modifiedCount || 0;
+  }
+  if (bnFilled) console.log(`[landmarks] Bengali names filled: ${bnFilled}`);
   await Setting.updateOne({ key: KEY }, { $set: { landmarkImport: hash } }, { upsert: true });
   require('./landmarkSearch').invalidate();
   console.log(`[landmarks] bundled list checked: ${added} new of ${ops.length}`);
