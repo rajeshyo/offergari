@@ -29,6 +29,40 @@ export function loadMaplibre(): Promise<typeof Maplibre> {
   return lib;
 }
 
+type LatLng = { lat: number; lng: number };
+/** Free road routing (OSRM, OpenStreetMap roads; no key). Only used to draw the line on the map. */
+export const ROUTE_URL = 'https://router.project-osrm.org/route/v1/driving/';
+const routeCache = new Map<string, Promise<[number, number][] | null>>();
+
+/**
+ * Road path from a to b as [lng, lat] points, or null if the route server is slow / down
+ * (then the caller draws a straight line). Results are cached so the same trip asks only once.
+ */
+export function roadRoute(a: LatLng, b: LatLng): Promise<[number, number][] | null> {
+  const key = [a.lng, a.lat, b.lng, b.lat].map((n) => n.toFixed(5)).join(',');
+  let hit = routeCache.get(key);
+  if (!hit) {
+    hit = (async () => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 6000);
+      try {
+        const url = `${ROUTE_URL}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+        const res = await fetch(url, { signal: ctl.signal });
+        if (!res.ok) return null;
+        const coords = (await res.json())?.routes?.[0]?.geometry?.coordinates;
+        return Array.isArray(coords) && coords.length > 1 ? (coords as [number, number][]) : null;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    hit.then((r) => r || routeCache.delete(key)); // don't remember failures
+    routeCache.set(key, hit);
+  }
+  return hit;
+}
+
 /** Pin marker element (green pickup / red drop) for MapLibre markers. */
 export function pinElement(kind: 'pickup' | 'drop', size = 30): HTMLElement {
   const color = kind === 'pickup' ? '#16a34a' : '#dc2626';
