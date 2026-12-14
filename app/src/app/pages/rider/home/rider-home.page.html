@@ -41,7 +41,7 @@
 
     <!-- Map preview (free OpenStreetMap): tap to fine-tune on the big map -->
     @if (pickup() || drop()) {
-      <og-mini-map class="mini" [pickup]="pickup()" [drop]="drop()" [height]="160" [hint]="'map.tapToAdjust' | t" (tap)="choose(drop() ? 'drop' : 'pickup')"></og-mini-map>
+      <og-mini-map class="mini" [pickup]="pickup()" [drop]="drop()" [height]="110" [hint]="'map.tapToAdjust' | t" (tap)="choose(drop() ? 'drop' : 'pickup')"></og-mini-map>
     }
 
     <!-- Pickup & drop -->

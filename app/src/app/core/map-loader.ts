@@ -6,7 +6,7 @@ import { Landmark } from './models';
  * No API key, no card, no usage limit. The library (~1 MB) is downloaded only when a map is
  * first shown, so app start-up is not slowed down. To switch provider later, change MAP_STYLE.
  */
-export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/fiord';
 export const KOLKATA = { lat: 22.5726, lng: 88.3639 };
 
 let lib: Promise<typeof Maplibre> | null = null;
