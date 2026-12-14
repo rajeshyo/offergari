@@ -11,6 +11,7 @@ interface Banner {
 
 const SLIDE_MS = 4000;
 const RESUME_MS = 6000;
+const REFRESH_MS = 2 * 60 * 1000;
 
 /**
  * Small auto-sliding advertisement strip (rider home + driver dashboard). Banners, links and order are managed in
@@ -74,10 +75,18 @@ export class AdBannersComponent implements OnInit {
 
   ngOnInit() {
     void this.load();
-    const onVis = () => (document.hidden ? this.stop() : this.start());
+    // The home screens stay open for the whole session, so pick up admin changes (new links,
+    // new or removed banners) every couple of minutes and whenever the app comes back to the front.
+    const refresh = setInterval(() => !document.hidden && this.load(), REFRESH_MS);
+    const onVis = () => {
+      if (document.hidden) return this.stop();
+      this.start();
+      void this.load();
+    };
     document.addEventListener('visibilitychange', onVis);
     this.destroyRef.onDestroy(() => {
       this.stop();
+      clearInterval(refresh);
       if (this.resumeTimer) clearTimeout(this.resumeTimer);
       document.removeEventListener('visibilitychange', onVis);
     });
@@ -86,10 +95,18 @@ export class AdBannersComponent implements OnInit {
   private async load() {
     try {
       const { items } = await this.api.get<{ items: Banner[] }>(`/api/banners?for=${this.for}`);
-      this.items.set(items.map((b) => ({ ...b, imageUrl: this.api.baseUrl + b.imageUrl })));
-      this.start();
+      const next = items.map((b) => ({ ...b, imageUrl: this.api.baseUrl + b.imageUrl }));
+      if (JSON.stringify(next) === JSON.stringify(this.items())) return; // nothing changed: keep sliding smoothly
+      const countChanged = next.length !== this.items().length;
+      this.items.set(next);
+      if (countChanged) {
+        this.index.set(0);
+        const el = this.track()?.nativeElement;
+        if (el) el.scrollLeft = 0;
+      }
+      if (!this.timer) this.start();
     } catch {
-      /* no banners: the strip stays hidden */
+      /* offline / no banners: keep what is on screen */
     }
   }
 
@@ -131,7 +148,10 @@ export class AdBannersComponent implements OnInit {
   }
 
   open(b: Banner) {
-    if (!b.link) return;
+    if (!b.link) {
+      void this.load(); // the admin may have just added a link: the next tap will open it
+      return;
+    }
     void this.api.post(`/api/banners/${b._id}/click`).catch(() => undefined);
     void openExternal(b.link);
   }

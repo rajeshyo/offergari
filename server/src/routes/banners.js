@@ -1,6 +1,6 @@
 /**
  * Advertisement banners for the rider home / driver dashboard (public read; managed in /api/admin/banners).
- *   GET  /api/banners?for=rider|driver  active banners for that screen (cached 5 min on the phone)
+ *   GET  /api/banners?for=rider|driver  active banners for that screen (never cached: admin edits show up on the next refresh)
  *   GET  /api/banners/:id/image  the picture (cached for a year; the URL changes when it is edited)
  *   POST /api/banners/:id/click  count a tap (for showing advertisers how many people opened it)
  */
@@ -32,7 +32,7 @@ function activeFilter(now = new Date(), audience) {
 router.get('/', async (req, res) => {
   const audience = ['rider', 'driver'].includes(req.query.for) ? req.query.for : undefined;
   const items = await AdBanner.find(activeFilter(new Date(), audience)).sort({ sortOrder: 1, createdAt: -1 }).limit(20).lean();
-  res.set('Cache-Control', 'public, max-age=300');
+  res.set('Cache-Control', 'no-cache'); // tiny list; always fresh so admin changes (links!) reach phones
   res.json({ items: items.map(view) });
 });
 
