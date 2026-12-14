@@ -209,3 +209,62 @@ test('scheduled ride, parcel booking, place requests', async (t) => {
   r = await api('GET', '/api/landmarks?zone=AA-I', null, rtok);
   assert.ok(JSON.stringify(r.body).includes('Shanti Apartment Gate'));
 });
+
+test('exact map pins for pickup and drop: names, fares, driver alert, area check', async (t) => {
+  const { Landmark } = Models;
+  await Landmark.create({ zone: 'AA-II', name: 'City Centre 2', bnName: 'সিটি সেন্টার ২', lat: 22.5866, lng: 88.471 });
+  const rider = await api('POST', '/api/auth/register', { name: 'Pinny', phone: '9830000301', password: 'secret1' });
+  const rtok = rider.body.token;
+  const rs = await sock(rtok);
+  t.after(() => rs.close());
+  const dtok = await readyDriver('9830000302', 'CAB');
+  const ds = await sock(dtok);
+  t.after(() => ds.close());
+  let r = await emit(ds, 'driver_status_update', { lat: 22.5795, lng: 88.4637, isOnline: true });
+  assert.ok(r.ok, JSON.stringify(r));
+
+  const pickupPoint = { lat: 22.5798, lng: 88.4638 }; // ~70 m from Axis Mall Gate 1
+  const dropPoint = { lat: 22.5874, lng: 88.4716 }; // ~110 m from City Centre 2
+
+  // fare estimate works with pins (and with a pin + a saved place)
+  r = await api('GET', `/api/fares/estimate?pickupLat=${pickupPoint.lat}&pickupLng=${pickupPoint.lng}&dropLat=${dropPoint.lat}&dropLng=${dropPoint.lng}`, null, rtok);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.distanceKm > 1 && r.body.distanceKm < 3, String(r.body.distanceKm));
+  const cab = r.body.estimates.find((e) => e.vehicleType === 'CAB');
+  const cc2 = await Landmark.findOne({ name: 'City Centre 2' });
+  r = await api('GET', `/api/fares/estimate?pickupLat=${pickupPoint.lat}&pickupLng=${pickupPoint.lng}&dropId=${cc2._id}`, null, rtok);
+  assert.strictEqual(r.status, 200);
+
+  // outside the area / same spot are refused
+  r = await api('GET', `/api/fares/estimate?pickupLat=22.0&pickupLng=88.0&dropLat=${dropPoint.lat}&dropLng=${dropPoint.lng}`, null, rtok);
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(r.body.code, 'OUT_OF_AREA');
+  r = await emit(rs, 'rider_create_bid', { pickupPoint, dropPoint: { lat: 22.57982, lng: 88.46381 }, vehicleType: 'CAB' });
+  assert.match(r.error || '', /differ/);
+
+  // book with pins: exact coordinates kept, readable names from the nearest saved place
+  const alert = once(ds, 'incoming_ride_alert');
+  r = await emit(rs, 'rider_create_bid', { pickupPoint, dropPoint, vehicleType: 'CAB', offeredFare: cab.recommendedFare });
+  assert.ok(r.ok, JSON.stringify(r));
+  const p = r.ride.pickupLandmark;
+  const d = r.ride.dropLandmark;
+  assert.strictEqual(p.lat, pickupPoint.lat);
+  assert.strictEqual(p.lng, pickupPoint.lng);
+  assert.strictEqual(p.pin, true);
+  assert.strictEqual(p.name, 'Near Axis Mall Gate 1');
+  assert.strictEqual(p.zone, 'AA-I');
+  assert.strictEqual(d.name, 'Near City Centre 2');
+  assert.strictEqual(d.bnName, 'সিটি সেন্টার ২-এর কাছে');
+  const a = await alert;
+  const ar = a.ride || a;
+  assert.strictEqual((ar.pickupLandmark || ar.pickup).lat, pickupPoint.lat, 'driver gets the exact pickup pin');
+  await emit(rs, 'cancel_ride', { rideId: r.ride._id });
+});
+
+test('a pin within 40 m of a saved place takes its exact name', async () => {
+  const stops = require('../src/services/stops');
+  const s = await stops.resolveStop({ point: { lat: 22.57931, lng: 88.46342 } }, 'pickup');
+  assert.strictEqual(s.name, 'Axis Mall Gate 1');
+  assert.strictEqual(s.pin, true);
+  assert.strictEqual(s.lat, 22.57931);
+});

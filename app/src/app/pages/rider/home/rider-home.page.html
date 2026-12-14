@@ -39,6 +39,11 @@
       <button [class.on]="service() === 'PARCEL'" (click)="setService('PARCEL')">📦 {{ 'svc.parcel' | t }}</button>
     </div>
 
+    <!-- Map preview (free OpenStreetMap): tap to fine-tune on the big map -->
+    @if (pickup() || drop()) {
+      <og-mini-map class="mini" [pickup]="pickup()" [drop]="drop()" [height]="160" [hint]="'map.tapToAdjust' | t" (tap)="choose(drop() ? 'drop' : 'pickup')"></og-mini-map>
+    }
+
     <!-- Pickup & drop -->
     <div class="route-card">
       <div class="stop" (click)="choose('pickup')">
@@ -49,7 +54,7 @@
             <span class="muted"><ion-spinner name="dots"></ion-spinner> {{ 'home.detecting' | t }}</span>
           } @else if (pickup(); as p) {
             <b>{{ i18n.lm(p) }}</b>
-            <span class="muted">{{ p.zone | zone }}@if (pickupGpsKm() !== null) { • 📍 {{ 'home.autoDetected' | t }} }</span>
+            <span class="muted">{{ p.zone | zone }}@if (p.pin) { • 📍 {{ 'map.exactPin' | t }} } @else if (pickupGpsKm() !== null) { • 📍 {{ 'home.autoDetected' | t }} }</span>
           } @else {
             <span class="muted">{{ 'home.choosePickup' | t }}</span>
           }
@@ -65,7 +70,7 @@
           <small>{{ (service() === 'PARCEL' ? 'parcel.to' : 'home.drop') | t }}</small>
           @if (drop(); as d) {
             <b>{{ i18n.lm(d) }}</b>
-            <span class="muted">{{ d.zone | zone }}</span>
+            <span class="muted">{{ d.zone | zone }}@if (d.pin) { • 📍 {{ 'map.exactPin' | t }} }</span>
           } @else {
             <span class="search"><ion-icon name="search-outline"></ion-icon> {{ 'home.whereTo' | t }}</span>
           }

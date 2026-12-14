@@ -10,7 +10,7 @@
  */
 const crypto = require('crypto');
 const config = require('../config');
-const { User, Ride, Landmark } = require('../models');
+const { User, Ride } = require('../models');
 const { HttpError } = require('../utils/errors');
 const { calculateFare, roadDistanceKm, minAllowedOffer } = require('../utils/pricing');
 const { haversineKm, round } = require('../utils/geo');
@@ -27,7 +27,7 @@ const ACTIVE = Ride.ACTIVE_STATUSES;
 const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber upiId photoUrl currentLat currentLng';
 const RIDER_PUBLIC = 'name phone rating totalRides photoUrl';
 
-const snapshot = (lm) => ({ _id: lm._id, zone: lm.zone, name: lm.name, bnName: lm.bnName, lat: lm.lat, lng: lm.lng });
+const stops = require('./stops');
 const randomPin = () => crypto.randomInt(1000, 10000);
 
 /** Rider GPS is only useful to the driver when the rider is actually at / near the pickup. */
@@ -208,11 +208,17 @@ async function createRide(rider, input) {
   const { pickupLandmarkId, dropLandmarkId, offeredFare, paymentMode = 'CASH', landmarkNote = '' } =
     input || {};
   const { pickupLat, pickupLng, pickupAccuracy } = input || {};
-  if (!pickupLandmarkId || !dropLandmarkId) throw new HttpError(400, 'Pickup and drop are required');
-  if (String(pickupLandmarkId) === String(dropLandmarkId)) throw new HttpError(400, 'Pickup and drop must differ');
-
-  const [pickup, drop] = await Promise.all([Landmark.findById(pickupLandmarkId), Landmark.findById(dropLandmarkId)]);
-  if (!pickup || !drop) throw new HttpError(400, 'Unknown landmark');
+  if (!(pickupLandmarkId || input?.pickupPoint) || !(dropLandmarkId || input?.dropPoint)) {
+    throw new HttpError(400, 'Pickup and drop are required');
+  }
+  // Each stop is a saved place (id) or an exact map pin ({lat, lng}).
+  const [pickup, drop] = await Promise.all([
+    stops.resolveStop({ id: pickupLandmarkId, point: input?.pickupPoint }, 'pickup'),
+    stops.resolveStop({ id: dropLandmarkId, point: input?.dropPoint }, 'drop'),
+  ]);
+  if (haversineKm(pickup.lat, pickup.lng, drop.lat, drop.lng) < 0.05) {
+    throw new HttpError(400, 'Pickup and drop must differ');
+  }
 
   // Parcels go by bike only.
   const vehicleType = serviceType === 'PARCEL' ? 'BIKE' : input?.vehicleType;
@@ -233,8 +239,8 @@ async function createRide(rider, input) {
   const ride = await Ride.create({
     riderId: rider._id,
     vehicleType,
-    pickupLandmark: snapshot(pickup),
-    dropLandmark: snapshot(drop),
+    pickupLandmark: pickup,
+    dropLandmark: drop,
     landmarkNote: String(landmarkNote).slice(0, 120),
     pickupGps: scheduledAt ? undefined : gpsNear(pickup, pickupLat, pickupLng, pickupAccuracy),
     serviceType,
@@ -459,7 +465,7 @@ async function markArrived(driver, { rideId }) {
     body: say(
       rider,
       `${driver.name} (${driver.vehicleNumber}) is waiting at ${ride.pickupLandmark.name}. Share your PIN to start.`,
-      `${driver.name} (${driver.vehicleNumber}) ${ride.pickupLandmark.bnName || ride.pickupLandmark.name}-এ অপেক্ষা করছেন। শুরু করতে PIN বলুন।`
+      `${driver.name} (${driver.vehicleNumber}) ${ride.pickupLandmark.bnName || ride.pickupLandmark.name}${ride.pickupLandmark.pin ? "" : "-এ"} অপেক্ষা করছেন। শুরু করতে PIN বলুন।`
     ),
     data: { type: 'DRIVER_ARRIVED', rideId: ride._id.toString() },
     urgent: true,

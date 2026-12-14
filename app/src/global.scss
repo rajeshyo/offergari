@@ -6,6 +6,7 @@
 @import '@ionic/angular/css/padding.css';
 @import '@ionic/angular/css/flex-utils.css';
 @import '@ionic/angular/css/display.css';
+@import 'maplibre-gl/dist/maplibre-gl.css';
 
 html, body { background: var(--og-bg); color: var(--og-white); }
 button { font-family: inherit; cursor: pointer; border: none; -webkit-tap-highlight-color: transparent; }
@@ -102,3 +103,8 @@ html.og-lite button,
 html.og-lite ion-button { transition: none !important; }
 html.og-lite .vcard.on { box-shadow: none; }
 html.og-lite og-splash .features li { opacity: 1; }
+
+/* Map credit (required by OpenStreetMap): one small line in the corner instead of a big box */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { margin: 0; padding: 0 5px; background: rgba(255, 255, 255, 0.75); border-radius: 6px 0 0 0; }
+.maplibregl-ctrl-attrib-inner { font-size: 9px; line-height: 14px; color: #374151; }
+.maplibregl-ctrl-attrib-inner a { color: #374151; }

@@ -53,7 +53,9 @@ import { SocketService } from '../../../core/socket.service';
 import { UiService } from '../../../core/ui.service';
 import { metresBetween, openExternal, whatsappLink } from '../../../core/util';
 import { VEHICLES } from '../../../core/vehicles';
-import { LandmarkPickerComponent } from '../../../shared/landmark-picker.component';
+import { MapPickerComponent } from '../../../shared/map-picker.component';
+import { MiniMapComponent } from '../../../shared/mini-map.component';
+import { pinFrom } from '../../../core/map-loader';
 import { AdBannersComponent } from '../../../shared/ad-banners.component';
 import { LangToggleComponent } from '../../../shared/lang-toggle.component';
 import { LogoComponent } from '../../../shared/logo.component';
@@ -83,6 +85,7 @@ const localInput = (d: Date) => {
   standalone: true,
   imports: [
     AdBannersComponent,
+    MiniMapComponent,
     FormsModule,
     VehicleIconComponent,
     IonHeader,
@@ -172,7 +175,7 @@ export class RiderHomePage {
   /** Detected pickup is far from the nearest saved point: offer to add the exact place (metres). */
   farFromLandmark = computed(() => {
     const km = this.pickupGpsKm();
-    return km !== null && km > 0.3 ? Math.round(km * 1000) : null;
+    return km !== null && km > 0.3 && !this.pickup()?.pin ? Math.round(km * 1000) : null;
   });
 
   constructor() {
@@ -323,10 +326,14 @@ export class RiderHomePage {
         lng: pos.lng,
         limit: 1,
       });
-      if (items[0]) {
-        this.pickupGpsKm.set(items[0].distanceKm ?? null);
-        this.setPickup(items[0]);
-      }
+      const near = items[0];
+      if (!near) return;
+      // Pickup = the exact GPS spot (rider can fine-tune it on the map), named after the nearest place.
+      // Very rough GPS (> 300 m) or outside our area: fall back to the nearest saved place.
+      const km = near.distanceKm ?? 0;
+      const rough = (pos.accuracy ?? 0) > 300;
+      this.pickupGpsKm.set(km);
+      this.setPickup(km <= 3 && !rough ? pinFrom(pos, near, km * 1000 <= 40) : near);
     } catch (e) {
       await this.ui.error(e);
     } finally {
@@ -336,8 +343,12 @@ export class RiderHomePage {
 
   async choose(mode: 'pickup' | 'drop') {
     const m = await this.modal.create({
-      component: LandmarkPickerComponent,
-      componentProps: { mode, excludeId: mode === 'pickup' ? this.drop()?._id : this.pickup()?._id },
+      component: MapPickerComponent,
+      componentProps: {
+        mode,
+        start: mode === 'pickup' ? this.pickup() : this.drop(),
+        other: mode === 'pickup' ? this.drop() : this.pickup(),
+      },
     });
     await m.present();
     const { data } = await m.onWillDismiss<Landmark>();
@@ -366,7 +377,10 @@ export class RiderHomePage {
     if (!p || !d) return this.estimates.set([]);
     this.estimating.set(true);
     try {
-      const res = await this.api.get<{ estimates: FareEstimate[] }>('/api/fares/estimate', { pickupId: p._id, dropId: d._id });
+      const res = await this.api.get<{ estimates: FareEstimate[] }>('/api/fares/estimate', {
+        ...(p.pin ? { pickupLat: p.lat, pickupLng: p.lng } : { pickupId: p._id }),
+        ...(d.pin ? { dropLat: d.lat, dropLng: d.lng } : { dropId: d._id }),
+      });
       this.estimates.set(res.estimates);
       this.resetOffer();
     } catch (e) {
@@ -449,8 +463,8 @@ export class RiderHomePage {
       const fix = later ? null : await this.freshFix();
       const res = await this.socket.emit<{ ride: Ride; driversAlerted: number; scheduled?: boolean }>('rider_create_bid', {
         ...(fix ? { pickupLat: fix.lat, pickupLng: fix.lng, pickupAccuracy: fix.accuracy } : {}),
-        pickupLandmarkId: this.pickup()!._id,
-        dropLandmarkId: this.drop()!._id,
+        ...this.stopPayload('pickup', this.pickup()!),
+        ...this.stopPayload('drop', this.drop()!),
         vehicleType: this.vehicleType(),
         offeredFare: this.offer(),
         paymentMode: this.paymentMode(),
@@ -483,6 +497,11 @@ export class RiderHomePage {
     } finally {
       this.booking.set(false);
     }
+  }
+
+  /** Saved place -> its id; exact map pin -> its coordinates. */
+  private stopPayload(kind: 'pickup' | 'drop', s: Landmark) {
+    return s.pin ? { [kind + 'Point']: { lat: s.lat, lng: s.lng } } : { [kind + 'LandmarkId']: s._id };
   }
 
   /* ---- penalty ---- */

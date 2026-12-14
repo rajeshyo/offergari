@@ -3,7 +3,8 @@ const { VEHICLE_TYPES } = require('../utils/pricing');
 
 /** Snapshot of a landmark at booking time (landmarks may later be edited). */
 const landmarkSnapshot = new mongoose.Schema(
-  { _id: mongoose.Schema.Types.ObjectId, zone: String, name: String, bnName: String, lat: Number, lng: Number },
+  // pin: true = an exact map pin (lat/lng are the pin; name/zone come from the nearest saved place)
+  { _id: mongoose.Schema.Types.ObjectId, zone: String, name: String, bnName: String, lat: Number, lng: Number, pin: Boolean },
   { _id: false }
 );
 

@@ -36,6 +36,7 @@
     "@capacitor/status-bar": "^8.0.0",
     "@ionic/angular": "^8.8.0",
     "ionicons": "^8.0.0",
+    "maplibre-gl": "^5.24.2",
     "qrcode": "^1.5.4",
     "rxjs": "~7.8.0",
     "socket.io-client": "^4.8.1",

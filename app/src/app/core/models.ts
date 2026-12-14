@@ -86,6 +86,8 @@ export interface Landmark {
   lng: number;
   isPopular?: boolean;
   distanceKm?: number;
+  /** An exact map pin: lat/lng are the pin; name/zone come from the nearest saved place. */
+  pin?: boolean;
 }
 
 export interface FareEstimate {

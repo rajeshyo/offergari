@@ -47,12 +47,15 @@
           }
         </div>
       }
+      <!-- Pickup / drop pins (free OpenStreetMap map); Navigate below opens Google Maps -->
+      <og-mini-map [pickup]="r.pickupLandmark" [drop]="r.dropLandmark" [height]="170"></og-mini-map>
       <div class="route">
         <div class="stop" [class.target]="!started()">
           <span class="g">●</span>
           <div>
             <small>{{ 'home.pickup' | t }}</small>
             <b>{{ i18n.lm(r.pickupLandmark) }}</b>
+            @if (r.pickupLandmark.pin) { <span class="note">📍 {{ 'map.exactPin' | t }}</span> }
             @if (r.landmarkNote) {
               <span class="note">📝 {{ r.landmarkNote }}</span>
             }

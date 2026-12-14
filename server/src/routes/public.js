@@ -11,6 +11,8 @@ const { getSettings } = require('../services/settings');
 const landmarkSearch = require('../services/landmarkSearch');
 const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO } = require('../utils/pricing');
 
+const stops = require('../services/stops');
+
 const router = express.Router();
 
 /** GET /api/config — values the app needs at runtime. */
@@ -79,13 +81,18 @@ router.get('/landmarks/nearest', requireAuth, async (req, res) => {
   res.json({ items: await landmarkSearch.nearest(lat, lng, limit) });
 });
 
-/** GET /api/fares/estimate?pickupId=..&dropId=.. — recommended fare for every vehicle type. */
+/**
+ * GET /api/fares/estimate?pickupId=..&dropId=..  (saved places)
+ *   or ?pickupLat=..&pickupLng=..&dropLat=..&dropLng=..  (exact map pins; ids and pins can be mixed)
+ * Recommended fare for every vehicle type.
+ */
 router.get('/fares/estimate', requireAuth, async (req, res) => {
+  const q = req.query;
+  const pt = (lat, lng) => (lat !== undefined && lng !== undefined ? { lat, lng } : null);
   const [pickup, drop] = await Promise.all([
-    Landmark.findById(req.query.pickupId).lean(),
-    Landmark.findById(req.query.dropId).lean(),
+    stops.resolveStop({ id: q.pickupId, point: pt(q.pickupLat, q.pickupLng) }, 'pickup'),
+    stops.resolveStop({ id: q.dropId, point: pt(q.dropLat, q.dropLng) }, 'drop'),
   ]);
-  if (!pickup || !drop) throw new HttpError(400, 'Unknown pickup or drop');
   const estimates = estimateAll(pickup, drop);
   res.json({ distanceKm: estimates[0].distanceKm, isNightSurge: estimates[0].isNightSurge, estimates });
 });

@@ -16,13 +16,14 @@ import { UiService } from '../../../core/ui.service';
 import { ago, fmtDistance, initials, mapsDirectionsLink, mapsPinLink, metresBetween, openExternal, telLink, whatsappLink } from '../../../core/util';
 import { vehicleMeta } from '../../../core/vehicles';
 import { UpiQrComponent } from '../../../shared/upi-qr.component';
+import { MiniMapComponent } from '../../../shared/mini-map.component';
 import { AddPlaceComponent } from '../../../shared/add-place.component';
 import { LocationService } from '../../../core/location.service';
 
 @Component({
   selector: 'app-driver-trip',
   standalone: true,
-  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe],
+  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe, MiniMapComponent],
   templateUrl: './driver-trip.page.html',
   styleUrls: ['./driver-trip.page.scss'],
 })
