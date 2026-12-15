@@ -69,6 +69,7 @@
           </div>
         </div>
         <div class="muted small">{{ r.distanceKm }} km • {{ vehicleMeta(r.vehicleType).emoji }} {{ i18n.vehicle(r.vehicleType) }}</div>
+        @if (i18n.trip(r); as tr) { <div class="small" style="color:#facc15;font-weight:800">{{ tr }}</div> }
       </div>
 
       <!-- Where exactly is the rider? -->

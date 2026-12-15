@@ -6,6 +6,7 @@
 const mongoose = require('mongoose');
 const { Landmark } = require('../models');
 const landmarkSearch = require('./landmarkSearch');
+const places = require('./places');
 const { HttpError } = require('../utils/errors');
 
 const PIN_MAX_FROM_PLACE_KM = 3; // service area: a pin must be within 3 km of a known place
@@ -54,4 +55,24 @@ async function resolveStop({ id, point }, what) {
   throw new HttpError(400, 'Pickup and drop are required');
 }
 
-module.exports = { resolveStop, parsePoint, snapshot, PIN_MAX_FROM_PLACE_KM };
+/** India, roughly: outstation drops must be inside it. */
+const inIndia = (p) => p.lat > 6 && p.lat < 37.5 && p.lng > 68 && p.lng < 97.5;
+
+/**
+ * Outstation drop: any point on the map (Burdwan, Bolpur ...). Named from OpenStreetMap; if that
+ * is unavailable, from our nearest saved place when it is close, else 'Pinned location'.
+ */
+async function resolveOutstationDrop({ id, point }) {
+  const p = parsePoint(point);
+  if (!p) {
+    if (id) return resolveStop({ id }, 'drop');
+    throw new HttpError(400, 'Choose where you are going');
+  }
+  if (!inIndia(p)) throw new HttpError(400, 'This destination is outside India', 'OUT_OF_AREA');
+  const [near] = await landmarkSearch.nearest(p.lat, p.lng, 1);
+  if (near && near.distanceKm <= PIN_MAX_FROM_PLACE_KM) return fromPoint(p, 'drop');
+  const geo = await places.reverse(p.lat, p.lng);
+  return { zone: geo?.area || 'Outstation', name: geo?.name || 'Pinned location', lat: p.lat, lng: p.lng, pin: true };
+}
+
+module.exports = { resolveStop, resolveOutstationDrop, parsePoint, snapshot, PIN_MAX_FROM_PLACE_KM };

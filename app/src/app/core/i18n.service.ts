@@ -73,6 +73,15 @@ export class I18nService {
     return fmt === 'sched' ? `${day} • ${time()}` : `${day}, ${time()}`;
   }
 
+  /** '🛣️ Outstation • Round trip • Return on 18 Dec, 6:00 pm' for outstation rides, '' for city rides. */
+  trip(r?: { tripType?: string; outstation?: { roundTrip: boolean; returnAt?: string } | null } | null): string {
+    if (r?.tripType !== 'OUTSTATION') return '';
+    const o = r.outstation;
+    const kind = this.t(o?.roundTrip ? 'out.roundTrip' : 'out.oneWay');
+    const back = o?.roundTrip && o.returnAt ? ` • ${this.t('out.returnAt')} ${this.date(o.returnAt, 'sched')}` : '';
+    return `🛣️ ${this.t('out.tag')} • ${kind}${back}`;
+  }
+
   vehicle(t?: VehicleType | null): string {
     const m = vehicleMeta(t);
     return this.lang() === 'bn' ? m.bn : m.en;

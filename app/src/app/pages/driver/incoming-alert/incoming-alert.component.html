@@ -19,6 +19,9 @@
         @if (alert.scheduledAt) {
           <span class="sched">🗓️ {{ 'sched.tag' | t }}</span>
         }
+        @if (i18n.trip(alert); as tr) {
+          <span class="sched">{{ tr }}</span>
+        }
         <span>{{ (alert.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</span>
         @if (alert.vehicleType === 'TOTO_SHARING') {
           <span class="seat">🪑 {{ 'share.driverTag' | t }}</span>

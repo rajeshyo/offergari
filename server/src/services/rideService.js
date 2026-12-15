@@ -28,6 +28,8 @@ const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber up
 const RIDER_PUBLIC = 'name phone rating totalRides photoUrl';
 
 const stops = require('./stops');
+const outstation = require('./outstation');
+const { OUTSTATION_TYPES } = require('../utils/pricing');
 const randomPin = () => crypto.randomInt(1000, 10000);
 
 /** Rider GPS is only useful to the driver when the rider is actually at / near the pickup. */
@@ -99,6 +101,8 @@ const baseRide = (ride) => ({
   riderRating: ride.riderRating,
   createdAt: ride.createdAt,
   serviceType: ride.serviceType || 'RIDE',
+  tripType: ride.tripType || 'CITY',
+  outstation: ride.outstation?.roundTrip !== undefined ? ride.outstation : null,
   parcel: ride.parcel && ride.parcel.itemType ? ride.parcel : null,
   scheduledAt: ride.scheduledAt || null,
   dispatchedAt: ride.dispatchedAt || null,
@@ -211,24 +215,40 @@ async function createRide(rider, input) {
   if (!(pickupLandmarkId || input?.pickupPoint) || !(dropLandmarkId || input?.dropPoint)) {
     throw new HttpError(400, 'Pickup and drop are required');
   }
-  // Each stop is a saved place (id) or an exact map pin ({lat, lng}).
-  const [pickup, drop] = await Promise.all([
-    stops.resolveStop({ id: pickupLandmarkId, point: input?.pickupPoint }, 'pickup'),
-    stops.resolveStop({ id: dropLandmarkId, point: input?.dropPoint }, 'drop'),
-  ]);
+  const isOutstation = serviceType === 'RIDE' && input?.tripType === 'OUTSTATION';
+  let pickup;
+  let drop;
+  let trip = null;
+  if (isOutstation) {
+    if (!OUTSTATION_TYPES.includes(input?.vehicleType)) {
+      throw new HttpError(400, 'Outstation trips are by Cab Non AC, Cab AC or Cab XL', 'BAD_VEHICLE');
+    }
+    trip = await outstation.quote(
+      { pickupId: pickupLandmarkId, pickupPoint: input?.pickupPoint, dropId: dropLandmarkId, dropPoint: input?.dropPoint, roundTrip: input?.roundTrip, returnAt: input?.returnAt },
+      scheduledAt || now
+    );
+    ({ pickup, drop } = trip);
+  } else {
+    // Each stop is a saved place (id) or an exact map pin ({lat, lng}).
+    [pickup, drop] = await Promise.all([
+      stops.resolveStop({ id: pickupLandmarkId, point: input?.pickupPoint }, 'pickup'),
+      stops.resolveStop({ id: dropLandmarkId, point: input?.dropPoint }, 'drop'),
+    ]);
+  }
   if (haversineKm(pickup.lat, pickup.lng, drop.lat, drop.lng) < 0.05) {
     throw new HttpError(400, 'Pickup and drop must differ');
   }
 
   // Parcels go by bike only.
   const vehicleType = serviceType === 'PARCEL' ? 'BIKE' : input?.vehicleType;
-  const distanceKm = roadDistanceKm(pickup, drop);
+  const distanceKm = trip ? trip.distanceKm : roadDistanceKm(pickup, drop);
   let fare;
   try {
-    fare = calculateFare(vehicleType, distanceKm, scheduledAt || now);
+    fare = trip ? trip.estimates.find((e) => e.vehicleType === vehicleType) : calculateFare(vehicleType, distanceKm, scheduledAt || now);
   } catch {
-    throw new HttpError(400, 'Choose a vehicle type', 'BAD_VEHICLE');
+    fare = null;
   }
+  if (!fare) throw new HttpError(400, 'Choose a vehicle type', 'BAD_VEHICLE');
   const offer = Math.round(Number(offeredFare ?? fare.recommendedFare));
   if (!Number.isFinite(offer)) throw new HttpError(400, 'Invalid fare');
   if (offer < fare.minOffer) {
@@ -245,6 +265,8 @@ async function createRide(rider, input) {
     pickupGps: scheduledAt ? undefined : gpsNear(pickup, pickupLat, pickupLng, pickupAccuracy),
     serviceType,
     parcel,
+    tripType: trip ? 'OUTSTATION' : 'CITY',
+    outstation: trip ? { roundTrip: trip.roundTrip, returnAt: trip.returnAt || undefined, nights: trip.nights } : undefined,
     scheduledAt: scheduledAt || undefined,
     distanceKm,
     recommendedFare: fare.recommendedFare,

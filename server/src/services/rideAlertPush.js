@@ -70,7 +70,8 @@ function rideAlertData(p) {
     const pz = en ? p.pickup?.zone : zoneBn(p.pickup?.zone);
     const dz = en ? p.drop?.zone : zoneBn(p.drop?.zone);
     const vehicle = en ? v[0] : v[1];
-    const kind = parcel ? L('New parcel', 'নতুন পার্সেল') : L('New ride', 'নতুন রাইড');
+    const out = p.tripType === 'OUTSTATION';
+    const kind = parcel ? L('New parcel', 'নতুন পার্সেল') : out ? L('Outstation trip', 'আউটস্টেশন ট্রিপ') : L('New ride', 'নতুন রাইড');
     const lines = [
       `🟢 ${L('Pickup', 'পিকআপ')}: ${pickup}${pz ? ` (${pz})` : ''}`,
       `🔴 ${L('Drop', 'ড্রপ')}: ${drop}${dz ? ` (${dz})` : ''}`,
@@ -79,6 +80,9 @@ function rideAlertData(p) {
       `${v[2]} ${vehicle} • 💳 ${en ? pay[0] : pay[1]}`,
       `👤 ${p.riderName} • ⭐ ${Number(p.riderRating || 5).toFixed(1)}`,
       item ? `📦 ${en ? item[0] : item[1]}${p.parcel.description ? `: ${p.parcel.description}` : ''}` : '',
+      out
+        ? `🛣️ ${p.outstation?.roundTrip ? L('Round trip', 'যাওয়া-আসা') + (p.outstation.returnAt ? ` • ${L('return', 'ফেরা')} ${timeText(p.outstation.returnAt, lang)}` : '') : L('One way', 'এক দিকে')}`
+        : '',
       p.scheduledAt ? `🗓️ ${L('Scheduled', 'নির্ধারিত সময়')}: ${timeText(p.scheduledAt, lang)}` : '',
       p.landmarkNote ? `📝 ${p.landmarkNote}` : '',
       p.isNightSurge ? L('🌙 Night fare', '🌙 রাতের ভাড়া') : '',

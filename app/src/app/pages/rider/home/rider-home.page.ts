@@ -71,6 +71,7 @@ interface Penalty {
 }
 
 const OFFER_STEP = 5;
+const OUT_TYPES: VehicleType[] = ['CAB', 'CAB_AC', 'CAB_XL'];
 const SCHEDULE_MIN_MIN = 20;
 const SCHEDULE_MAX_DAYS = 7;
 /** Local "YYYY-MM-DDTHH:mm" for <input type="datetime-local">. */
@@ -118,7 +119,8 @@ export class RiderHomePage {
   session = inject(SessionStore);
   i18n = inject(I18nService);
 
-  readonly vehicles = VEHICLES;
+  /** Outstation trips are by the 3 cabs only. */
+  shownVehicles = computed(() => (this.outstation() ? VEHICLES.filter((v) => OUT_TYPES.includes(v.type)) : VEHICLES));
   readonly parcelItems: Array<{ key: ParcelItem; icon: string }> = [
     { key: 'DOCUMENTS', icon: '📄' },
     { key: 'FOOD', icon: '🍱' },
@@ -129,6 +131,14 @@ export class RiderHomePage {
   ];
 
   service = signal<ServiceType>('RIDE');
+  /** Outstation (Kolkata -> Burdwan, Bolpur ...): drop anywhere on the map, one way or round trip. */
+  outstation = signal(false);
+  roundTrip = signal(false);
+  returnAt = '';
+  minReturn = signal('');
+  maxReturn = signal('');
+  outInfo = signal<{ distanceKm: number; nights: number; nightCharge: number } | null>(null);
+  tab = computed(() => (this.outstation() ? 'OUT' : this.service()));
   parcelItem = signal<ParcelItem>('DOCUMENTS');
   parcelDesc = '';
   receiverName = '';
@@ -219,8 +229,48 @@ export class RiderHomePage {
   }
 
   setService(s: ServiceType) {
+    if (this.outstation()) this.leaveOutstation();
     this.service.set(s);
     this.resetOffer();
+  }
+
+  setOutstation() {
+    if (this.outstation()) return;
+    this.service.set('RIDE');
+    this.outstation.set(true);
+    if (!OUT_TYPES.includes(this.chosenType())) this.chosenType.set('CAB');
+    // A city drop is not an outstation drop (and the other way round): choose it again.
+    this.drop.set(null);
+    this.estimates.set([]);
+    this.outInfo.set(null);
+  }
+
+  private leaveOutstation() {
+    this.outstation.set(false);
+    this.roundTrip.set(false);
+    this.drop.set(null);
+    this.estimates.set([]);
+    this.outInfo.set(null);
+  }
+
+  setRoundTrip(on: boolean) {
+    this.roundTrip.set(on);
+    if (on) {
+      const start = this.when() === 'LATER' && this.scheduleDate() ? this.scheduleDate()!.getTime() : Date.now();
+      this.minReturn.set(localInput(new Date(start + 2 * 3600000)));
+      this.maxReturn.set(localInput(new Date(start + 15 * 86400000)));
+      if (!this.returnAt || new Date(this.returnAt).getTime() < start + 2 * 3600000) {
+        const d = new Date(start + 86400000); // default: back the next day, same time
+        d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+        this.returnAt = localInput(d);
+      }
+    }
+    void this.loadEstimates();
+  }
+
+  /** Return time or start time changed: nights (and so the fare) may change. */
+  timesChanged() {
+    if (this.outstation()) void this.loadEstimates();
   }
 
   openSchedule() {
@@ -344,6 +394,7 @@ export class RiderHomePage {
       component: MapPickerComponent,
       componentProps: {
         mode,
+        outstation: mode === 'drop' && this.outstation(),
         start: mode === 'pickup' ? this.pickup() : this.drop(),
         other: mode === 'pickup' ? this.drop() : this.pickup(),
       },
@@ -375,13 +426,27 @@ export class RiderHomePage {
     if (!p || !d) return this.estimates.set([]);
     this.estimating.set(true);
     try {
-      const res = await this.api.get<{ estimates: FareEstimate[] }>('/api/fares/estimate', {
+      const out = this.outstation();
+      const start = this.when() === 'LATER' ? this.scheduleDate() : null;
+      const ret = out && this.roundTrip() && this.returnAt ? new Date(this.returnAt) : null;
+      const res = await this.api.get<{ estimates: FareEstimate[]; distanceKm: number; nights?: number; nightCharge?: number }>('/api/fares/estimate', {
         ...(p.pin ? { pickupLat: p.lat, pickupLng: p.lng } : { pickupId: p._id }),
         ...(d.pin ? { dropLat: d.lat, dropLng: d.lng } : { dropId: d._id }),
+        ...(out
+          ? {
+              trip: 'OUTSTATION',
+              ...(this.roundTrip() ? { roundTrip: 1 } : {}),
+              ...(ret && !Number.isNaN(ret.getTime()) ? { returnAt: ret.toISOString() } : {}),
+              ...(start && !Number.isNaN(start.getTime()) ? { startAt: start.toISOString() } : {}),
+            }
+          : {}),
       });
+      if (out !== this.outstation()) return; // switched tab meanwhile
       this.estimates.set(res.estimates);
+      this.outInfo.set(out ? { distanceKm: res.distanceKm, nights: res.nights ?? 0, nightCharge: res.nightCharge ?? 0 } : null);
       this.resetOffer();
     } catch (e) {
+      this.estimates.set([]);
       await this.ui.error(e);
     } finally {
       this.estimating.set(false);
@@ -391,6 +456,10 @@ export class RiderHomePage {
   selectVehicle(t: VehicleType) {
     this.chosenType.set(t);
     this.resetOffer();
+  }
+
+  perKm(t: VehicleType): number | null {
+    return this.estimates().find((e) => e.vehicleType === t)?.perKm ?? null;
   }
 
   fareFor(t: VehicleType): number | null {
@@ -410,7 +479,7 @@ export class RiderHomePage {
       this.offer.set(Math.max(this.minOffer(), this.offer()));
       return;
     }
-    this.offer.set(Math.min(next, 5000));
+    this.offer.set(Math.min(next, Math.max(5000, (this.estimate()?.recommendedFare ?? 0) * 2)));
   }
 
   /** Toto Sharing: explain the 1-seat booking before searching. Resolves true to continue. */
@@ -455,6 +524,10 @@ export class RiderHomePage {
         return void this.ui.toast(this.i18n.t('parcel.errReceiver'), 'warning', 3500);
       }
     }
+    if (this.outstation() && this.roundTrip()) {
+      const r = this.returnAt ? new Date(this.returnAt) : null;
+      if (!r || Number.isNaN(r.getTime())) return void this.ui.toast(this.i18n.t('out.returnAt'), 'warning');
+    }
     if (!parcel && this.vehicleType() === 'TOTO_SHARING' && !(await this.confirmSharing())) return;
     this.booking.set(true);
     try {
@@ -468,6 +541,13 @@ export class RiderHomePage {
         paymentMode: this.paymentMode(),
         landmarkNote: parcel ? this.parcelDesc.trim() : this.note.trim(),
         serviceType: this.service(),
+        ...(this.outstation()
+          ? {
+              tripType: 'OUTSTATION',
+              roundTrip: this.roundTrip(),
+              ...(this.roundTrip() ? { returnAt: new Date(this.returnAt).toISOString() } : {}),
+            }
+          : {}),
         ...(parcel
           ? {
               parcel: {

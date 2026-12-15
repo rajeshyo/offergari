@@ -44,6 +44,12 @@ const rideSchema = new mongoose.Schema(
     vehicleType: { type: String, enum: VEHICLE_TYPES, required: true },
     // RIDE = people; PARCEL = item delivery (Bike only).
     serviceType: { type: String, enum: ['RIDE', 'PARCEL'], default: 'RIDE' },
+    // OUTSTATION = to another town (cabs only, one way or round trip); see services/outstation.js
+    tripType: { type: String, enum: ['CITY', 'OUTSTATION'], default: 'CITY' },
+    outstation: {
+      type: new mongoose.Schema({ roundTrip: Boolean, returnAt: Date, nights: Number }, { _id: false }),
+      default: undefined,
+    },
     parcel: { type: parcelSchema, default: null },
     // Scheduled booking: stays SCHEDULED until shortly before this time, then drivers are searched.
     scheduledAt: { type: Date, default: null },

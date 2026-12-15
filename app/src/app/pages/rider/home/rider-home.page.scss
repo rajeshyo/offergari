@@ -57,12 +57,13 @@ og-ad-banners { margin-top: 2px; }
     &::after { opacity: 1; animation: og-shimmer 2.4s linear 2; } }
 }
 
-.service { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--og-surface); border: 1px solid var(--og-border);
+.service { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--og-surface); border: 1px solid var(--og-border);
   border-radius: 16px; padding: 4px;
-  .knob { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 12px; background: var(--og-yellow);
+  .knob { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 12px; background: var(--og-yellow);
     transition: transform .35s cubic-bezier(.2,.8,.2,1); box-shadow: 0 4px 14px rgba(250,204,21,.35); }
-  &.parcel .knob { transform: translateX(100%); }
-  button { position: relative; z-index: 1; background: none; color: #d1d5db; font-weight: 800; font-size: 15px; padding: 11px 0; transition: color .3s; }
+  &.t1 .knob { transform: translateX(100%); }
+  &.t2 .knob { transform: translateX(200%); }
+  button { position: relative; z-index: 1; background: none; color: #d1d5db; font-weight: 800; font-size: 14px; padding: 11px 0; white-space: nowrap; transition: color .3s; }
   button.on { color: #111827; }
 }
 
@@ -134,3 +135,9 @@ og-ad-banners { margin-top: 2px; }
 .app-dl {
   margin: 16px 0 4px;
 }
+
+/* Outstation */
+.out-card { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.out-card .when { margin: 0; }
+.out-sum { color: #facc15; font-weight: 800; font-size: 13.5px; }
+.vcard .rate { color: #facc15; font-weight: 700; }

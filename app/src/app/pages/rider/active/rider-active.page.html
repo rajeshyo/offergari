@@ -90,6 +90,7 @@
         }
         <div><span class="r">■</span> {{ i18n.lm(r.dropLandmark) }}</div>
         <div class="muted small">{{ r.distanceKm }} km • {{ i18n.vehicle(r.vehicleType) }}</div>
+        @if (i18n.trip(r); as tr) { <div class="small" style="color:#facc15;font-weight:800">{{ tr }}</div> }
         @if (r.vehicleType === 'TOTO_SHARING') {
           <div class="share-note">🪑 {{ 'share.note' | t }}</div>
         }

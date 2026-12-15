@@ -188,6 +188,11 @@ This build allows plain http only because `npm run android:lan` sets `OG_LAN=1`.
 | MARUTI_FULL | ₹50 | ₹13 | ₹60 |
 | MOTORVAN_FULL | ₹60 | ₹15 | ₹75 |
 
+**Outstation** (Kolkata → Burdwan, Bolpur, Digha …; rider app tab "Outstation"): cabs only, drop anywhere on the map
+(towns named via OpenStreetMap Nominatim, road distance via OSRM; both free, cached, rate-limited in `services/places.js`).
+Fare = max(50 km, distance) × ₹12 (Non AC) / ₹14 (AC) / ₹18 (XL) per km; round trip = both ways + ₹300 per night.
+Tolls, parking and state tax are paid by the rider. Trips must be 20–600 km; round trips up to 15 days.
+
 ### Realtime events (Socket.IO, JWT in `auth.token`)
 
 | Client → server (with ack) | Server → client |

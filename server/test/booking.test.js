@@ -8,6 +8,7 @@ const http = require('http');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret';
 process.env.FIREBASE_SERVICE_ACCOUNT_PATH = '';
+process.env.GEO_OFFLINE = '1'; // never call OpenStreetMap services from tests
 
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
@@ -267,4 +268,63 @@ test('a pin within 40 m of a saved place takes its exact name', async () => {
   assert.strictEqual(s.name, 'Axis Mall Gate 1');
   assert.strictEqual(s.pin, true);
   assert.strictEqual(s.lat, 22.57931);
+});
+
+test('outstation: cabs only, one way and round trip fares, booking, driver alert', async (t) => {
+  const rider = await api('POST', '/api/auth/register', { name: 'Outa', phone: '9830000401', password: 'secret1' });
+  const rtok = rider.body.token;
+  const rs = await sock(rtok);
+  t.after(() => rs.close());
+  const dtok = await readyDriver('9830000402', 'CAB_AC');
+  const ds = await sock(dtok);
+  t.after(() => ds.close());
+  let r = await emit(ds, 'driver_status_update', { lat: 22.5795, lng: 88.4637, isOnline: true });
+  assert.ok(r.ok, JSON.stringify(r));
+
+  const pickupPoint = { lat: 22.5798, lng: 88.4638 }; // New Town
+  const bolpur = { lat: 23.6611, lng: 87.6962 }; // far outside our place list: allowed for outstation
+  const q = `trip=OUTSTATION&pickupLat=${pickupPoint.lat}&pickupLng=${pickupPoint.lng}&dropLat=${bolpur.lat}&dropLng=${bolpur.lng}`;
+
+  // one way: only the 3 cabs, outstation per-km rate (offline: straight line x 1.3)
+  r = await api('GET', `/api/fares/estimate?${q}`, null, rtok);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.deepStrictEqual(r.body.estimates.map((e) => e.vehicleType), ['CAB', 'CAB_AC', 'CAB_XL']);
+  const km = r.body.distanceKm;
+  assert.ok(km > 150 && km < 220, String(km));
+  const ac = r.body.estimates.find((e) => e.vehicleType === 'CAB_AC');
+  assert.strictEqual(ac.recommendedFare, Math.round((km * 14) / 10) * 10);
+  assert.strictEqual(r.body.drop.name, 'Pinned location'); // no map service in tests
+
+  // round trip, 2 nights: both ways + ₹300 per night
+  const start = new Date(Date.now() + 3 * 3600 * 1000);
+  const ret = new Date(start.getTime() + 2 * 86400000);
+  r = await api('GET', `/api/fares/estimate?${q}&roundTrip=1&startAt=${start.toISOString()}&returnAt=${ret.toISOString()}`, null, rtok);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.nights, 2);
+  const acRt = r.body.estimates.find((e) => e.vehicleType === 'CAB_AC');
+  assert.strictEqual(acRt.recommendedFare, Math.round((km * 2 * 14 + 600) / 10) * 10);
+
+  // refused: round trip without return, a bike, a city-length trip
+  r = await api('GET', `/api/fares/estimate?${q}&roundTrip=1`, null, rtok);
+  assert.strictEqual(r.body.code, 'RETURN_REQUIRED');
+  r = await emit(rs, 'rider_create_bid', { tripType: 'OUTSTATION', pickupPoint, dropPoint: bolpur, vehicleType: 'BIKE' });
+  assert.match(r.error || '', /Cab/);
+  r = await api('GET', `/api/fares/estimate?trip=OUTSTATION&pickupLat=${pickupPoint.lat}&pickupLng=${pickupPoint.lng}&dropLat=22.5874&dropLng=88.4716`, null, rtok);
+  assert.strictEqual(r.body.code, 'TOO_SHORT');
+
+  // book one way Cab AC: the AC cab driver gets an outstation alert
+  const alert = once(ds, 'incoming_ride_alert');
+  r = await emit(rs, 'rider_create_bid', { tripType: 'OUTSTATION', pickupPoint, dropPoint: bolpur, vehicleType: 'CAB_AC', offeredFare: ac.recommendedFare });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.strictEqual(r.ride.tripType, 'OUTSTATION');
+  assert.strictEqual(r.ride.outstation.roundTrip, false);
+  assert.strictEqual(r.ride.dropLandmark.lat, bolpur.lat);
+  const a = await alert;
+  assert.strictEqual(a.tripType, 'OUTSTATION');
+  assert.strictEqual(a.drop.lat, bolpur.lat);
+  await emit(rs, 'cancel_ride', { rideId: r.ride._id });
+
+  // city rides are unchanged: Bolpur as a city drop is still outside the area
+  r = await emit(rs, 'rider_create_bid', { pickupPoint, dropPoint: bolpur, vehicleType: 'CAB' });
+  assert.match(r.error || '', /outside/);
 });

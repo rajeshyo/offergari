@@ -32,11 +32,12 @@
       </div>
     }
 
-    <!-- Ride / Parcel -->
-    <div class="service" [class.parcel]="service() === 'PARCEL'">
+    <!-- Ride / Parcel / Outstation -->
+    <div class="service" [class.t1]="tab() === 'PARCEL'" [class.t2]="tab() === 'OUT'">
       <span class="knob"></span>
-      <button [class.on]="service() === 'RIDE'" (click)="setService('RIDE')">🚖 {{ 'svc.ride' | t }}</button>
-      <button [class.on]="service() === 'PARCEL'" (click)="setService('PARCEL')">📦 {{ 'svc.parcel' | t }}</button>
+      <button [class.on]="tab() === 'RIDE'" (click)="setService('RIDE')">🚖 {{ 'svc.ride' | t }}</button>
+      <button [class.on]="tab() === 'PARCEL'" (click)="setService('PARCEL')">📦 {{ 'svc.parcel' | t }}</button>
+      <button [class.on]="tab() === 'OUT'" (click)="setOutstation()">🛣️ {{ 'svc.outstation' | t }}</button>
     </div>
 
     <!-- Map preview (free OpenStreetMap): tap to fine-tune on the big map -->
@@ -72,7 +73,7 @@
             <b>{{ i18n.lm(d) }}</b>
             <span class="muted">{{ d.zone | zone }}@if (d.pin) { • 📍 {{ 'map.exactPin' | t }} }</span>
           } @else {
-            <span class="search"><ion-icon name="search-outline"></ion-icon> {{ 'home.whereTo' | t }}</span>
+            <span class="search"><ion-icon name="search-outline"></ion-icon> {{ (outstation() ? 'out.whereTo' : 'home.whereTo') | t }}</span>
           }
         </div>
         <ion-icon name="chevron-forward-outline" class="muted"></ion-icon>
@@ -87,8 +88,28 @@
       <div class="gps-note">📍 {{ 'home.gpsShared' | t }}</div>
     }
 
+    <!-- Outstation: one way / round trip -->
+    @if (outstation()) {
+      <div class="out-card">
+        <div class="when">
+          <button [class.on]="!roundTrip()" (click)="setRoundTrip(false)">➡️ {{ 'out.oneWay' | t }}</button>
+          <button [class.on]="roundTrip()" (click)="setRoundTrip(true)">🔁 {{ 'out.roundTrip' | t }}</button>
+        </div>
+        @if (roundTrip()) {
+          <label class="sched">
+            <span>{{ 'out.returnAt' | t }}</span>
+            <input type="datetime-local" [min]="minReturn()" [max]="maxReturn()" [(ngModel)]="returnAt" (ngModelChange)="timesChanged()" />
+          </label>
+        }
+        @if (outInfo(); as o) {
+          <div class="out-sum">🛣️ {{ 'out.summary' | t: { km: o.distanceKm } }}@if (roundTrip() && o.nights) { • {{ 'out.nights' | t: { n: o.nights, charge: o.nightCharge } }} }</div>
+        }
+        <small class="muted">🧾 {{ 'out.extras' | t }}</small>
+      </div>
+    }
+
     <!-- Popular instant-booking chips -->
-    @if (popular().length) {
+    @if (popular().length && !outstation()) {
       <div class="chips">
         @for (l of popular(); track l._id) {
           @if (l._id !== pickup()?._id) {
@@ -109,11 +130,12 @@
         }
       </div>
       <div class="vehicles">
-        @for (v of vehicles; track v.type; let i = $index) {
+        @for (v of shownVehicles(); track v.type; let i = $index) {
           <button class="vcard" [class.on]="vehicleType() === v.type" [style.animation-delay.ms]="i * 70" (click)="selectVehicle(v.type); $any($event.currentTarget).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })">
             <og-vehicle-icon [type]="v.type" [moving]="vehicleType() === v.type" [size]="92"></og-vehicle-icon>
             <b>{{ i18n.lang() === 'bn' ? v.bn : v.en }}</b>
             <small>{{ i18n.lang() === 'bn' ? v.capBn : v.capEn }}</small>
+            @if (outstation() && perKm(v.type); as r) { <small class="rate">{{ 'out.perKm' | t: { rate: r } }}</small> }
             <span class="price">
               @if (fareFor(v.type); as f) { ₹{{ f }} } @else { {{ 'home.from' | t }} ₹{{ v.minFare }} }
             </span>
@@ -156,7 +178,7 @@
     @if (when() === 'LATER') {
       <label class="sched">
         <span>{{ 'sched.pick' | t }}</span>
-        <input type="datetime-local" [min]="minSchedule()" [max]="maxSchedule()" [(ngModel)]="scheduleAt" />
+        <input type="datetime-local" [min]="minSchedule()" [max]="maxSchedule()" [(ngModel)]="scheduleAt" (ngModelChange)="timesChanged()" />
         @if (scheduleDate(); as d) {
           <small>🗓️ {{ d | ogDate: 'sched' }} — {{ 'sched.searchNote' | t }}</small>
         } @else {
@@ -202,7 +224,7 @@
           <div class="u-txt">
             <b>{{ r.scheduledAt | ogDate: 'sched' }}</b>
             <span>{{ i18n.lm(r.pickupLandmark) }} → {{ i18n.lm(r.dropLandmark) }}</span>
-            <small>@if (r.serviceType === 'PARCEL') { 📦 {{ 'svc.parcel' | t }} • } ₹{{ r.offeredFare }}</small>
+            <small>@if (r.serviceType === 'PARCEL') { 📦 {{ 'svc.parcel' | t }} • } @if (r.tripType === 'OUTSTATION') { 🛣️ {{ 'out.tag' | t }} • } ₹{{ r.offeredFare }}</small>
           </div>
           <button class="u-x" (click)="cancelScheduled(r)" aria-label="Cancel"><ion-icon name="close-outline"></ion-icon></button>
         </div>

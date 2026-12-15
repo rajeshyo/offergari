@@ -95,6 +95,8 @@ function alertPayload(ride, rider, distanceToPickupKm) {
     alertExpiresAt: new Date(Date.now() + config.driverAlertSec * 1000).toISOString(),
     searchExpiresAt: ride.searchExpiresAt,
     serviceType: ride.serviceType || 'RIDE',
+    tripType: ride.tripType || 'CITY',
+    outstation: ride.tripType === 'OUTSTATION' ? ride.outstation : null,
     // Receiver phone is shared only with the driver who gets the job.
     parcel: ride.parcel && ride.parcel.itemType ? { itemType: ride.parcel.itemType, description: ride.parcel.description } : null,
     scheduledAt: ride.scheduledAt || null,

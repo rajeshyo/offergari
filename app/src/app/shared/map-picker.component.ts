@@ -27,6 +27,9 @@ import { UiService } from '../core/ui.service';
 import { metresBetween } from '../core/util';
 
 const AT_PLACE_M = 40; // same rule as the server: closer than 40 m = that place
+/** A map point outside our place list (outstation). */
+const outPlace = (p: { lat: number; lng: number }, name: string, area: string): Landmark =>
+  ({ _id: `out:${p.lat.toFixed(5)},${p.lng.toFixed(5)}`, name, zone: area || 'Outstation', lat: p.lat, lng: p.lng, pin: true }) as Landmark;
 const AREA_KM = 3; // pins further than 3 km from any saved place are outside the service area
 
 /**
@@ -45,12 +48,12 @@ const AREA_KM = 3; // pins further than 3 km from any saved place are outside th
         <ion-buttons slot="start">
           <ion-button (click)="close()" aria-label="Back"><ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon></ion-button>
         </ion-buttons>
-        <ion-title>{{ (mode === 'pickup' ? 'map.pickupTitle' : 'map.dropTitle') | t }}</ion-title>
+        <ion-title>{{ (mode === 'pickup' ? 'map.pickupTitle' : outstation ? 'out.dropTitle' : 'map.dropTitle') | t }}</ion-title>
       </ion-toolbar>
       <ion-toolbar class="sb">
         <ion-searchbar
           #sb
-          [placeholder]="'map.search' | t"
+          [placeholder]="(outstation ? 'out.search' : 'map.search') | t"
           [debounce]="300"
           [(ngModel)]="query"
           (ionInput)="search()"
@@ -213,6 +216,8 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() start?: Landmark | null;
   /** The other stop (pickup when choosing drop, and back): must not be the same spot. */
   @Input() other?: Landmark | null;
+  /** Outstation drop: any place on the map (towns outside our list), named from OpenStreetMap. */
+  @Input() outstation = false;
 
   private mapEl = viewChild<ElementRef<HTMLDivElement>>('mapEl');
   private sb = viewChild<IonSearchbar>('sb');
@@ -271,7 +276,7 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
         container: el,
         style: MAP_STYLE,
         center: [at.lng, at.lat],
-        zoom: this.start || this.location.lastKnown ? 17 : 12,
+        zoom: this.outstation && !this.start ? 8 : this.start || this.location.lastKnown ? 17 : 12,
         attributionControl: { compact: false },
         pitchWithRotate: false,
         dragRotate: false,
@@ -330,6 +335,14 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
       const { items } = await this.api.get<{ items: Landmark[] }>('/api/landmarks/nearest', { lat: here.lat, lng: here.lng, limit: 1 });
       if (my !== this.resolveSeq) return;
       const near = items[0];
+      if (this.outstation && (!near || (near.distanceKm ?? 0) > AREA_KM)) {
+        // Outside our list: name it from OpenStreetMap (server asks; free, cached)
+        const r = await this.api.get<{ place: { name: string; area: string } | null }>('/api/places/reverse', { lat: here.lat, lng: here.lng });
+        if (my !== this.resolveSeq) return;
+        this.outside.set(false);
+        this.spot.set(outPlace(here, r.place?.name || this.i18n.t('out.pinned'), r.place?.area || ''));
+        return;
+      }
       if (!near || (near.distanceKm ?? 0) > AREA_KM) {
         this.outside.set(true);
         this.spot.set(null);
@@ -354,6 +367,11 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const items = await this.lmSearch.search(q);
       if (my === this.seq) this.results.set(items.filter((l) => l._id !== this.other?._id).slice(0, 30));
+      if (this.outstation && q.length >= 3) {
+        // Towns and places anywhere (OpenStreetMap), after our own places
+        const { items: osm } = await this.api.get<{ items: Array<{ name: string; area: string; lat: number; lng: number }> }>('/api/places/search', { q });
+        if (my === this.seq) this.results.set([...this.results().slice(0, 8), ...osm.map((p) => outPlace(p, p.name, p.area))]);
+      }
     } catch {
       /* keep the previous list */
     } finally {
@@ -367,7 +385,7 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
     this.spot.set(l);
     this.outside.set(false);
     this.closeList();
-    this.map?.flyTo({ center: [l.lng, l.lat], zoom: 17, duration: 900 });
+    this.map?.flyTo({ center: [l.lng, l.lat], zoom: this.outstation && l._id.startsWith('out:') ? 14 : 17, duration: 900 });
   }
 
   useSaved(kind: SavedKind) {

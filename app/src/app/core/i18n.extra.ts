@@ -249,4 +249,20 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   'map.tapToAdjust': { en: 'Tap to adjust on the map', bn: 'ম্যাপে ঠিক করতে ট্যাপ করুন' },
   'map.exactPin': { en: 'exact pin', bn: 'সঠিক পিন' },
   'map.noResults': { en: 'Not in our list — choose on the map instead', bn: 'তালিকায় নেই — ম্যাপে বেছে নিন' },
+
+  // Outstation (Kolkata -> Burdwan, Bolpur ...)
+  'svc.outstation': { en: 'Outstation', bn: 'আউটস্টেশন' },
+  'out.dropTitle': { en: 'Outstation: where to?', bn: 'আউটস্টেশন: কোথায় যাবেন?' },
+  'out.search': { en: 'Search town or place (Bolpur, Digha…)', bn: 'শহর বা জায়গা খুঁজুন (বোলপুর, দিঘা…)' },
+  'out.whereTo': { en: 'Which town are you going to?', bn: 'কোন শহরে যাবেন?' },
+  'out.pinned': { en: 'Pinned location', bn: 'পিন করা জায়গা' },
+  'out.oneWay': { en: 'One way', bn: 'এক দিকে' },
+  'out.roundTrip': { en: 'Round trip', bn: 'যাওয়া-আসা' },
+  'out.returnAt': { en: 'Return on', bn: 'ফেরার সময়' },
+  'out.summary': { en: '{km} km one way', bn: 'এক দিকে {km} কিমি' },
+  'out.nights': { en: '{n} night(s) • ₹{charge}/night driver charge included', bn: '{n} রাত • রাতপ্রতি ₹{charge} ড্রাইভার চার্জ সহ' },
+  'out.perKm': { en: '₹{rate}/km', bn: '₹{rate}/কিমি' },
+  'out.extras': { en: 'Tolls, parking and state tax are extra — you pay them on the way.', bn: 'টোল, পার্কিং ও রাজ্য কর আলাদা — পথে আপনি দেবেন।' },
+  'out.cabsOnly': { en: 'Outstation trips are by cab', bn: 'আউটস্টেশন যাত্রা শুধু ক্যাবে' },
+  'out.tag': { en: 'Outstation', bn: 'আউটস্টেশন' },
 };

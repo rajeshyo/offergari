@@ -9,7 +9,9 @@ const { requireAuth } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { getSettings } = require('../services/settings');
 const landmarkSearch = require('../services/landmarkSearch');
-const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO } = require('../utils/pricing');
+const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO, OUTSTATION_RATE, OUTSTATION_NIGHT_CHARGE } = require('../utils/pricing');
+const outstation = require('../services/outstation');
+const places = require('../services/places');
 
 const stops = require('../services/stops');
 
@@ -24,6 +26,7 @@ router.get('/config', async (_req, res) => {
     companyUpiName: settings.companyUpiName,
     passPlans: config.passPlans,
     rateCard: RATE_CARD,
+    outstation: { rates: OUTSTATION_RATE, nightCharge: OUTSTATION_NIGHT_CHARGE },
     bidFloorRatio: BID_FLOOR_RATIO,
     lateCancelMinutes: config.lateCancelMinutes,
     lateCancelPenalty: config.lateCancelPenalty,
@@ -89,12 +92,43 @@ router.get('/landmarks/nearest', requireAuth, async (req, res) => {
 router.get('/fares/estimate', requireAuth, async (req, res) => {
   const q = req.query;
   const pt = (lat, lng) => (lat !== undefined && lng !== undefined ? { lat, lng } : null);
+  // Outstation: ?trip=OUTSTATION&roundTrip=1&returnAt=ISO&startAt=ISO (cabs only, per-km outstation rate)
+  if (q.trip === 'OUTSTATION') {
+    const startAt = q.startAt && !Number.isNaN(new Date(q.startAt).getTime()) ? new Date(q.startAt) : new Date();
+    const t = await outstation.quote(
+      { pickupId: q.pickupId, pickupPoint: pt(q.pickupLat, q.pickupLng), dropId: q.dropId, dropPoint: pt(q.dropLat, q.dropLng), roundTrip: q.roundTrip, returnAt: q.returnAt },
+      startAt
+    );
+    return res.json({
+      trip: 'OUTSTATION',
+      distanceKm: t.distanceKm,
+      isNightSurge: false,
+      roundTrip: t.roundTrip,
+      nights: t.nights,
+      nightCharge: OUTSTATION_NIGHT_CHARGE,
+      drop: t.drop,
+      estimates: t.estimates,
+    });
+  }
   const [pickup, drop] = await Promise.all([
     stops.resolveStop({ id: q.pickupId, point: pt(q.pickupLat, q.pickupLng) }, 'pickup'),
     stops.resolveStop({ id: q.dropId, point: pt(q.dropLat, q.dropLng) }, 'drop'),
   ]);
   const estimates = estimateAll(pickup, drop);
   res.json({ distanceKm: estimates[0].distanceKm, isNightSurge: estimates[0].isNightSurge, estimates });
+});
+
+/** GET /api/places/search?q=bolpur — towns / places anywhere in India (OpenStreetMap), for outstation. */
+router.get('/places/search', requireAuth, async (req, res) => {
+  res.json({ items: await places.search(req.query.q) });
+});
+
+/** GET /api/places/reverse?lat=..&lng=.. — name of a map point (outstation drop pin). */
+router.get('/places/reverse', requireAuth, async (req, res) => {
+  const p = stops.parsePoint({ lat: req.query.lat, lng: req.query.lng });
+  if (!p) return res.status(400).json({ error: 'Bad point' });
+  const [near] = await landmarkSearch.nearest(p.lat, p.lng, 1);
+  res.json({ place: await places.reverse(p.lat, p.lng), nearest: near || null });
 });
 
 /** GET /api/routes — Toto-sharing fixed routes. */

@@ -74,6 +74,52 @@ function calculateFare(vehicleType, distanceKm, at = new Date()) {
   };
 }
 
+/* ---------------- Outstation (Kolkata -> Burdwan, Bolpur, Digha ...) ---------------- */
+
+/** Cabs only, cheaper per-km than city rides. Tolls / parking / state tax are paid by the rider. */
+const OUTSTATION_RATE = Object.freeze({ CAB: 12, CAB_AC: 14, CAB_XL: 18 });
+const OUTSTATION_TYPES = Object.keys(OUTSTATION_RATE);
+const OUTSTATION_MIN_KM = 50; // billed at least 50 km one way
+const OUTSTATION_NIGHT_CHARGE = 300; // driver allowance per night on a round trip
+const OUTSTATION_MIN_TRIP_KM = 20; // shorter than this is a city ride
+const OUTSTATION_MAX_TRIP_KM = 600;
+
+const roundTo10 = (n) => Math.round(n / 10) * 10;
+
+/** Nights away on a round trip = calendar days (IST) between start and return. */
+function outstationNights(start, ret) {
+  if (!ret) return 0;
+  const day = (d) => Math.floor((d.getTime() + 330 * 60000) / 86400000); // IST calendar day
+  return Math.max(0, day(ret) - day(start));
+}
+
+/**
+ * @param {string} vehicleType CAB | CAB_AC | CAB_XL
+ * @param {number} distanceKm one-way road distance
+ * @param {{roundTrip?: boolean, nights?: number}} [opts]
+ */
+function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, nights = 0 } = {}) {
+  const rate = OUTSTATION_RATE[vehicleType];
+  if (!rate) throw new Error(`Not available for outstation: ${vehicleType}`);
+  const billKm = Math.max(OUTSTATION_MIN_KM, distanceKm) * (roundTrip ? 2 : 1);
+  const recommendedFare = roundTo10(billKm * rate + (roundTrip ? nights * OUTSTATION_NIGHT_CHARGE : 0));
+  return {
+    vehicleType,
+    distanceKm,
+    recommendedFare,
+    minOffer: minAllowedOffer(recommendedFare),
+    isNightSurge: false,
+    perKm: rate,
+    roundTrip: !!roundTrip,
+    nights: roundTrip ? nights : 0,
+  };
+}
+
+/** Outstation estimates for the cab types. */
+function estimateOutstation(distanceKm, opts) {
+  return OUTSTATION_TYPES.map((vt) => ({ ...calculateOutstationFare(vt, distanceKm, opts), capacity: RATE_CARD[vt].capacity }));
+}
+
 /** Fare estimates for every vehicle type between two landmarks. */
 function estimateAll(pickup, drop, at = new Date()) {
   const distanceKm = roadDistanceKm(pickup, drop);
@@ -92,4 +138,13 @@ module.exports = {
   calculateFare,
   minAllowedOffer,
   estimateAll,
+  OUTSTATION_RATE,
+  OUTSTATION_TYPES,
+  OUTSTATION_MIN_KM,
+  OUTSTATION_NIGHT_CHARGE,
+  OUTSTATION_MIN_TRIP_KM,
+  OUTSTATION_MAX_TRIP_KM,
+  outstationNights,
+  calculateOutstationFare,
+  estimateOutstation,
 };

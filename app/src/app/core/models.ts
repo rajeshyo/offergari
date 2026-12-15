@@ -92,6 +92,13 @@ export interface Landmark {
   pin?: boolean;
 }
 
+export type TripType = 'CITY' | 'OUTSTATION';
+export interface OutstationInfo {
+  roundTrip: boolean;
+  returnAt?: string;
+  nights?: number;
+}
+
 export interface FareEstimate {
   vehicleType: VehicleType;
   distanceKm: number;
@@ -99,6 +106,9 @@ export interface FareEstimate {
   minOffer: number;
   isNightSurge: boolean;
   capacity: string;
+  /** outstation only */
+  perKm?: number;
+  nights?: number;
 }
 
 export interface DriverCard {
@@ -159,6 +169,8 @@ export interface Ride {
   bids?: CounterBid[];
   createdAt: string;
   serviceType?: ServiceType;
+  tripType?: TripType;
+  outstation?: OutstationInfo | null;
   parcel?: ParcelInfo | null;
   scheduledAt?: string | null;
   dispatchedAt?: string | null;
@@ -193,6 +205,8 @@ export interface RideAlert {
   alertExpiresAt: string;
   searchExpiresAt?: string;
   serviceType?: ServiceType;
+  tripType?: TripType;
+  outstation?: OutstationInfo | null;
   parcel?: ParcelInfo | null;
   scheduledAt?: string | null;
 }
