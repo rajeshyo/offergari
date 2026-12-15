@@ -13,7 +13,7 @@
   let view = 'dashboard';
   let refreshTimer = null;
   const state = { driverStatus: 'pending', passStatus: 'PENDING', vcStatus: 'PENDING', prStatus: 'PENDING', landmarks: [], zones: [] };
-  const DOC_NAMES = { DL: 'Driving Licence', RC: 'Vehicle RC', ID: 'Aadhaar / Voter ID', VEHICLE: 'Vehicle photo' };
+  const DOC_NAMES = { DL: 'Driving Licence', RC: 'Vehicle RC', ID: 'Aadhaar / Voter ID', VEHICLE: 'Vehicle photo', SELFIE: 'Selfie' };
   const VSTATUS = {
     APPROVED: '<span class="tag green">verified</span>',
     PENDING: '<span class="tag yellow">docs submitted</span>',
@@ -294,7 +294,7 @@
       ['Driver', 'Vehicle', 'UPI', 'Status', 'Pass', 'Rating', 'Actions'],
       items.map(
         (d) => `<tr>
-          <td><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.phone)} • joined ${fmtDate(d.createdAt)}</span></td>
+          <td><b>${esc(d.name)}</b>${d.partTime ? ` <span class="tag blue" title="Rider who also drives part-time">part-time${d.role === 'RIDER' ? ' • in rider mode' : ''}</span>` : ''}${d.helmetPledge ? ' <span class="small" title="Promised to carry 2 helmets">⛑️</span>' : ''}<br><span class="muted small">${esc(d.phone)} • joined ${fmtDate(d.createdAt)}</span></td>
           <td>${esc(d.vehicleType)}<br><span class="plate">${esc(d.vehicleNumber)}</span>${d.assignedRouteId ? `<br><span class="small muted">${esc(d.assignedRouteId.routeName)}</span>` : ''}</td>
           <td class="small">${esc(d.upiId)}</td>
           <td>${VSTATUS[d.verificationStatus] || VSTATUS.NOT_SUBMITTED}<br><span class="small muted">${d.documentCount || 0} doc(s)</span>
@@ -328,7 +328,8 @@
     const { driver, documents, required } = await api('GET', `/api/admin/drivers/${id}/documents`);
     const urls = {};
     await Promise.all(documents.map(async (d) => (urls[d._id] = await authImage(`/api/admin/documents/${d._id}/image`).catch(() => ''))));
-    const cards = ['DL', 'RC', 'ID', 'VEHICLE']
+    const cards = [...new Set([...required, 'SELFIE', 'DL', 'RC', 'ID', 'VEHICLE'])]
+      .filter((type) => required.includes(type) || documents.some((x) => x.type === type))
       .map((type) => {
         const d = documents.find((x) => x.type === type);
         const req = required.includes(type);
@@ -346,7 +347,7 @@
     const missing = required.filter((t) => !documents.some((d) => d.type === t));
     const form = await modal(
       `Documents • ${driver.name} (${driver.phone})`,
-      `<p class="small muted">${esc(driver.vehicleType)} • <span class="plate">${esc(driver.vehicleNumber)}</span> • status: ${VSTATUS[driver.verificationStatus] || ''}</p>
+      `<p class="small muted">${driver.partTime ? '<span class="tag blue">part-time (rider who drives)</span> ' : ''}${esc(driver.vehicleType)} • <span class="plate">${esc(driver.vehicleNumber)}</span> • status: ${VSTATUS[driver.verificationStatus] || ''}</p>
        ${missing.length ? `<div class="warn-box">Missing required: ${missing.map((t) => DOC_NAMES[t]).join(', ')}</div>` : ''}
        <div class="doc-grid">${cards}</div>
        <label>Reason (shown to the driver if you reject)<textarea name="note" rows="2" placeholder="e.g. Driving licence photo is blurry, please re-upload"></textarea></label>

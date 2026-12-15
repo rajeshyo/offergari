@@ -13,6 +13,7 @@ const pricingConfig = require('../services/pricingConfig');
 const passes = require('../services/passes');
 
 const DOC_MAX_BYTES = 3 * 1024 * 1024;
+const HEADING_HOURS = 4;
 
 const router = express.Router();
 router.use(requireAuth, requireRole('DRIVER'));
@@ -80,7 +81,7 @@ router.get('/dashboard', async (req, res) => {
     verification: {
       status: d.toPublic().verificationStatus,
       note: d.verificationNote,
-      required: verification.REQUIRED,
+      required: verification.requiredFor(d),
       documents,
     },
     vehicleChange,
@@ -139,7 +140,7 @@ router.get('/documents', async (req, res) => {
   res.json({
     status: req.user.toPublic().verificationStatus,
     note: req.user.verificationNote,
-    required: verification.REQUIRED,
+    required: verification.requiredFor(req.user),
     documents: await verification.listDocuments(req.user._id),
   });
 });
@@ -151,21 +152,27 @@ router.get('/documents', async (req, res) => {
  */
 router.post('/documents', async (req, res) => {
   const { type, image } = req.body || {};
-  if (!DriverDocument.DOC_TYPES.includes(type)) throw new HttpError(400, 'Unknown document type');
-  if (req.user.isVerified) {
-    throw new HttpError(409, 'Your documents are already approved. Contact support to change them.', 'DOCS_LOCKED');
+  res.status(201).json(await verification.uploadDocument(req.user, type, image));
+});
+
+/**
+ * PUT /api/drivers/heading  { lat, lng, name } | { clear: true }
+ * "On my way": for the next 4 hours only rides along the way to this place are offered.
+ */
+router.put('/heading', async (req, res) => {
+  const { lat, lng, name, clear } = req.body || {};
+  if (clear) {
+    req.user.heading = undefined;
+  } else {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) {
+      throw new HttpError(400, 'Choose where you are going');
+    }
+    req.user.heading = { lat: la, lng: ln, name: String(name || '').slice(0, 80), until: new Date(Date.now() + HEADING_HOURS * 3600000) };
   }
-  const { buffer, mime } = parseDataUrl(image, DOC_MAX_BYTES);
-  await DriverDocument.findOneAndUpdate(
-    { driverId: req.user._id, type },
-    { $set: { image: buffer, mime, size: buffer.length, status: 'PENDING', note: '', reviewedAt: null } },
-    { upsert: true, setDefaultsOnInsert: true }
-  );
-  const driver = await verification.refreshStatus(req.user._id);
-  res.status(201).json({
-    status: driver.toPublic().verificationStatus,
-    documents: await verification.listDocuments(req.user._id),
-  });
+  await req.user.save();
+  res.json({ heading: req.user.heading || null });
 });
 
 /** GET /api/drivers/documents/:type/image — view my own uploaded photo. */

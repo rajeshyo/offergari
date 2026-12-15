@@ -107,8 +107,9 @@ async function claim(friendId) {
 /** Call after a driver is approved or completes a trip. */
 async function checkDriver(driverId) {
   try {
-    const d = await User.findById(driverId).select('name role referredBy referralState isVerified totalRides');
-    if (!d || d.role !== 'DRIVER' || d.referralState !== 'PENDING' || !d.referredBy) return false;
+    const d = await User.findById(driverId).select('name role partTime referredBy referralState isVerified totalRides');
+    // Part-timers joined with a rider code: their reward comes from checkRider (first ride), not here.
+    if (!d || d.role !== 'DRIVER' || d.partTime || d.referralState !== 'PENDING' || !d.referredBy) return false;
     if (!d.isVerified || (d.totalRides || 0) < DRIVER_TRIPS_NEEDED) return false;
     const friend = await claim(d._id);
     if (!friend) return false;

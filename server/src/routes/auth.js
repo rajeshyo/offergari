@@ -61,12 +61,18 @@ router.post('/register', limiter, async (req, res) => {
 router.post('/login', limiter, async (req, res) => {
   const phone = normalisePhone(req.body?.phone);
   const { password, role } = req.body || {};
-  const user = await User.findOne({ phone }).select('+password');
+  let user = await User.findOne({ phone }).select('+password');
   if (!user || !(await user.comparePassword(String(password || '')))) {
     throw new HttpError(401, 'Wrong mobile number or password');
   }
   if (user.isBlocked) throw new HttpError(403, 'Your account is blocked. Contact support.');
-  if (role && role !== user.role && user.role !== 'ADMIN') {
+  // Part-timer logging in from the other tab: switch mode when it is safe to (else keep the current mode).
+  if (user.partTime && ['RIDER', 'DRIVER'].includes(role) && role !== user.role) {
+    const dual = require('../services/dualMode');
+    const blocked = await dual.blockers(user, role);
+    if (!blocked.length) user = await dual.switchMode(user, role);
+  }
+  if (role && role !== user.role && user.role !== 'ADMIN' && !user.partTime) {
     throw new HttpError(
       409,
       user.role === 'DRIVER' ? 'This number is registered as a Driver' : 'This number is registered as a Passenger',

@@ -29,6 +29,34 @@ async function routesServing(pickupId, dropId) {
   return routes.map((r) => r._id);
 }
 
+/** Parcel jobs (booked as BIKE) also go to E-Bike drivers. */
+const PARCEL_VEHICLES = ['BIKE', 'E_BIKE'];
+
+/** "On my way" drivers: pickup close by, drop closer to where they are going, roughly the same direction. */
+const HEADING_PICKUP_KM = 1.5;
+const HEADING_MAX_ANGLE = 60;
+
+function bearingDeg(aLat, aLng, bLat, bLng) {
+  const r = Math.PI / 180;
+  const y = Math.sin((bLng - aLng) * r) * Math.cos(bLat * r);
+  const x = Math.cos(aLat * r) * Math.sin(bLat * r) - Math.sin(aLat * r) * Math.cos(bLat * r) * Math.cos((bLng - aLng) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+
+/** True if the ride suits a driver's "On my way" place (or the driver has none set). */
+function alongTheWay(driver, ride, distanceToPickupKm) {
+  const h = driver.heading;
+  if (!h || h.lat == null || !h.until || new Date(h.until).getTime() < Date.now()) return true;
+  const p = ride.pickupLandmark;
+  const d = ride.dropLandmark;
+  if (!p || !d || d.lat == null) return false;
+  if (distanceToPickupKm == null || distanceToPickupKm > HEADING_PICKUP_KM) return false;
+  if (haversineKm(d.lat, d.lng, h.lat, h.lng) >= haversineKm(p.lat, p.lng, h.lat, h.lng)) return false;
+  let diff = Math.abs(bearingDeg(p.lat, p.lng, d.lat, d.lng) - bearingDeg(p.lat, p.lng, h.lat, h.lng));
+  if (diff > 180) diff = 360 - diff;
+  return diff <= HEADING_MAX_ANGLE;
+}
+
 /**
  * @returns {Promise<Array<{driver: any, distanceToPickupKm: number}>>}
  */
@@ -40,7 +68,7 @@ async function findEligibleDrivers(ride) {
     isVerified: true,
     isBlocked: false,
     isOnline: true,
-    vehicleType: ride.vehicleType,
+    vehicleType: ride.serviceType === 'PARCEL' && ride.vehicleType === 'BIKE' ? { $in: PARCEL_VEHICLES } : ride.vehicleType,
     passExpiryDate: { $gt: now },
     _id: { $nin: ride.declinedByDriverIds || [] },
   };
@@ -72,6 +100,7 @@ async function findEligibleDrivers(ride) {
         d.currentLat != null ? round(haversineKm(d.currentLat, d.currentLng, pickup.lat, pickup.lng), 1) : null,
     }))
     .filter((x) => byRoute || (x.distanceToPickupKm != null && x.distanceToPickupKm <= config.dispatchRadiusKm))
+    .filter((x) => byRoute || alongTheWay(x.driver, ride, x.distanceToPickupKm))
     .sort((a, b) => (a.distanceToPickupKm ?? 99) - (b.distanceToPickupKm ?? 99));
 }
 
@@ -137,7 +166,9 @@ async function openRidesForDriver(driver) {
   if ((await busyDriverIds()).has(driver._id.toString())) return [];
   const rides = await Ride.find({
     status: 'BIDDING',
-    vehicleType: driver.vehicleType,
+    ...(PARCEL_VEHICLES.includes(driver.vehicleType)
+      ? { $or: [{ vehicleType: driver.vehicleType }, { serviceType: 'PARCEL', vehicleType: 'BIKE' }] }
+      : { vehicleType: driver.vehicleType }),
     searchExpiresAt: { $gt: new Date() },
     declinedByDriverIds: { $ne: driver._id },
   })
@@ -157,4 +188,4 @@ async function openRidesForDriver(driver) {
   return out.sort((a, b) => vip(b) - vip(a));
 }
 
-module.exports = { findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };
+module.exports = { alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };

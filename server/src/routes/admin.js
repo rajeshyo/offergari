@@ -58,7 +58,7 @@ router.get('/stats', async (_req, res) => {
     User.countDocuments({ role: 'RIDER' }),
     User.countDocuments({ role: 'DRIVER' }),
     User.countDocuments({ role: 'DRIVER', isOnline: true }),
-    User.countDocuments({ role: 'DRIVER', isVerified: false, verificationStatus: 'PENDING' }),
+    User.countDocuments({ ...User.DRIVER_Q(), isVerified: false, verificationStatus: 'PENDING' }),
     Ride.countDocuments({ status: { $in: Ride.ACTIVE_STATUSES } }),
     Ride.countDocuments({ status: 'BIDDING' }),
     Ride.countDocuments({ status: 'COMPLETED', completedAt: { $gte: since } }),
@@ -295,8 +295,9 @@ router.delete('/routes/:id', async (req, res) => {
 /* ------------------------------ Drivers ------------------------------ */
 
 router.get('/drivers', async (req, res) => {
-  const filter = { role: 'DRIVER' };
+  const filter = { $and: [User.DRIVER_Q()] };
   const { status, q, vehicleType } = req.query;
+  if (status === 'parttime') filter.partTime = true;
   if (status === 'pending') Object.assign(filter, { isVerified: false, verificationStatus: 'PENDING' });
   if (status === 'incomplete') Object.assign(filter, { isVerified: false, verificationStatus: { $in: ['NOT_SUBMITTED', 'REJECTED'] } });
   if (status === 'verified') filter.isVerified = true;
@@ -305,7 +306,7 @@ router.get('/drivers', async (req, res) => {
   if (vehicleType) filter.vehicleType = vehicleType;
   if (q) {
     const re = new RegExp(escapeRe(String(q)), 'i');
-    filter.$or = [{ name: re }, { phone: re }, { vehicleNumber: re }];
+    filter.$and.push({ $or: [{ name: re }, { phone: re }, { vehicleNumber: re }] });
   }
   const items = await User.find(filter).sort({ createdAt: -1 }).limit(500).populate('assignedRouteId', 'routeName').lean();
   const counts = await DriverDocument.aggregate([
@@ -332,9 +333,9 @@ router.patch('/drivers/:id/verify', async (req, res) => {
 
 /** GET /api/admin/drivers/:id/documents */
 router.get('/drivers/:id/documents', async (req, res) => {
-  const d = await User.findOne({ _id: req.params.id, role: 'DRIVER' });
+  const d = await User.findOne({ _id: req.params.id, ...User.DRIVER_Q() });
   if (!d) throw new HttpError(404, 'Driver not found');
-  res.json({ driver: d.toPublic(), required: verification.REQUIRED, documents: await verification.listDocuments(d._id) });
+  res.json({ driver: d.toPublic(), required: verification.requiredFor(d), documents: await verification.listDocuments(d._id) });
 });
 
 /** GET /api/admin/documents/:docId/image */
@@ -394,7 +395,7 @@ router.post('/vehicle-changes/:id/approve', async (req, res) => {
   if (busy) throw new HttpError(409, 'The driver is on a trip right now. Try again after it ends.');
   const set = { vehicleType: r.vehicleType, vehicleNumber: r.vehicleNumber, isOnline: false };
   if (r.vehicleType !== 'TOTO_SHARING') set.assignedRouteId = null;
-  const d = await User.findOneAndUpdate({ _id: r.driverId, role: 'DRIVER' }, { $set: set }, { new: true });
+  const d = await User.findOneAndUpdate({ _id: r.driverId, ...User.DRIVER_Q() }, { $set: set }, { new: true });
   if (!d) throw new HttpError(404, 'Driver not found');
   if (r.rcImage) {
     await DriverDocument.findOneAndUpdate(

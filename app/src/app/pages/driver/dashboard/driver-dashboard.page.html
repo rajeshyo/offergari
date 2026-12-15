@@ -126,6 +126,24 @@
         <div class="upi muted">UPI: {{ d.user.upiId }}</div>
       </div>
 
+      <!-- On my way: only rides / parcels towards where I am going -->
+      @if (!isToto()) {
+        <div class="card way" [class.set]="!!heading()" data-test="on-my-way">
+          <div class="card-title">{{ 'way.title' | t }}</div>
+          @if (heading(); as h) {
+            <b class="way-to">📍 {{ 'way.to' | t: { name: h.name } }}</b>
+            <small class="muted">{{ 'way.until' | t: { time: (h.until | date: 'h:mm a') } }}</small>
+            <div class="way-btns">
+              <button type="button" class="way-btn" (click)="setHeading()">✏️ {{ 'way.set' | t }}</button>
+              <button type="button" class="way-btn" (click)="clearHeading()" data-test="way-clear">✖ {{ 'way.clear' | t }}</button>
+            </div>
+          } @else {
+            <small class="muted">{{ 'way.hint' | t }}</small>
+            <button type="button" class="way-btn main" (click)="setHeading()" data-test="way-set">🧭 {{ 'way.set' | t }}</button>
+          }
+        </div>
+      }
+
       <!-- Toto sharing route -->
       @if (isToto()) {
         <div class="card">

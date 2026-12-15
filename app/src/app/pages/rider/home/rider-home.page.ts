@@ -20,6 +20,8 @@ import {
 import { addIcons } from 'ionicons';
 import {
   giftOutline,
+  swapHorizontalOutline,
+  briefcaseOutline,
   downloadOutline,
   addCircleOutline,
   addOutline,
@@ -44,6 +46,7 @@ import {
   walletOutline,
 } from 'ionicons/icons';
 import { AppUpdateService } from '../../../core/app-update.service';
+import { DualModeService } from '../../../core/dual-mode.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
@@ -123,6 +126,7 @@ export class RiderHomePage {
   session = inject(SessionStore);
   i18n = inject(I18nService);
   readonly appUpdate = inject(AppUpdateService);
+  private dual = inject(DualModeService);
 
   /** Outstation trips are by the 3 cabs only. */
   shownVehicles = computed(() => (this.outstation() ? VEHICLES.filter((v) => OUT_TYPES.includes(v.type)) : VEHICLES));
@@ -196,6 +200,8 @@ export class RiderHomePage {
     addIcons({
       downloadOutline,
       giftOutline,
+      swapHorizontalOutline,
+      briefcaseOutline,
       locateOutline,
       searchOutline,
       chevronForwardOutline,
@@ -606,9 +612,21 @@ export class RiderHomePage {
   }
 
   async menu() {
+    // Waiting for part-time approval: check again so an approval shows "Switch to Driver Mode".
+    if (this.session.user()?.partTime && !this.session.user()?.isVerified) await this.dual.refreshUser();
+    const u = this.session.user();
+    const drive = u?.partTime && u.isVerified
+      ? { text: this.i18n.t('menu.toDriver'), icon: 'swap-horizontal-outline', cssClass: 'menu-dual', handler: () => void this.dual.switchTo('DRIVER') }
+      : {
+          text: this.i18n.t(u?.partTime ? 'menu.drivePartTimeStatus' : 'menu.drivePartTime'),
+          icon: 'briefcase-outline',
+          cssClass: 'menu-dual',
+          handler: () => void this.router.navigateByUrl('/rider/drive'),
+        };
     const sheet = await this.actions.create({
-      header: this.session.user()?.name,
+      header: u?.name,
       buttons: [
+        drive,
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => void this.router.navigateByUrl('/rider/profile') },
         { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/rider/history') },
         { text: '🎁 ' + this.i18n.t('menu.refer'), icon: 'gift-outline', handler: () => void this.router.navigateByUrl('/rider/refer') },

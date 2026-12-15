@@ -65,6 +65,22 @@ const userSchema = new mongoose.Schema(
     cancelWaivers: { type: Number, default: 0 }, // free late-cancellations left
     vipUntil: { type: Date, default: null }, // VIP Rider badge (highlighted on driver screens)
 
+    // ---- Dual mode: a rider who also drives part-time (one account, switches mode) ----
+    partTime: { type: Boolean, default: false, index: true },
+    partTimeAt: { type: Date, default: null }, // applied to drive
+    partTimeTrialAt: { type: Date, default: null }, // free trial given on first approval
+    helmetPledge: { type: Boolean, default: false },
+    // Rating / trip count of the mode NOT in use (swapped with rating/ratingCount/totalRides on every switch)
+    otherStats: {
+      type: new mongoose.Schema({ rating: Number, ratingCount: Number, totalRides: Number }, { _id: false }),
+      default: undefined,
+    },
+    // "On my way": only get rides along the way to this place (expires)
+    heading: {
+      type: new mongoose.Schema({ lat: Number, lng: Number, name: String, until: Date }, { _id: false }),
+      default: undefined,
+    },
+
     // Browser (website) push subscriptions
     webPushSubs: {
       type: [new mongoose.Schema({ endpoint: String, keys: { p256dh: String, auth: String }, at: Date }, { _id: false })],
@@ -76,6 +92,9 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ role: 1, isOnline: 1, vehicleType: 1 });
+
+/** Matches full-time drivers and part-timers (in either mode). Use inside $and when the query has its own $or. */
+userSchema.statics.DRIVER_Q = () => ({ $or: [{ role: 'DRIVER' }, { partTime: true }] });
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
@@ -97,7 +116,7 @@ userSchema.methods.toPublic = function toPublic() {
   delete o.activeSessionId;
   delete o.__v;
   // Drivers verified before document upload existed count as approved.
-  if (o.role === 'DRIVER' && o.isVerified) o.verificationStatus = 'APPROVED';
+  if ((o.role === 'DRIVER' || o.partTime) && o.isVerified) o.verificationStatus = 'APPROVED';
   return o;
 };
 

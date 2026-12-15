@@ -1,7 +1,8 @@
 import { WebPushStripComponent } from '../../../shared/web-push-strip.component';
 import { AlertSetupComponent } from '../../../shared/alert-setup.component';
 import { AppDownloadComponent } from '../../../shared/app-download.component';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { MapPickerComponent } from '../../../shared/map-picker.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -26,6 +27,8 @@ import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
 import { addIcons } from 'ionicons';
 import {
   giftOutline,
+  swapHorizontalOutline,
+  briefcaseOutline,
   downloadOutline,
   documentTextOutline,
   locationOutline,
@@ -41,12 +44,13 @@ import {
 } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
 import { AppUpdateService } from '../../../core/app-update.service';
+import { DualModeService } from '../../../core/dual-mode.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
 import { DriverPresenceService } from '../../../core/driver-presence.service';
 import { I18nService, TranslatePipe, OgDatePipe } from '../../../core/i18n.service';
-import { Ride, TotoRoute, User, VehicleChangeRequest, VerificationInfo } from '../../../core/models';
+import { Landmark, Ride, TotoRoute, User, VehicleChangeRequest, VerificationInfo } from '../../../core/models';
 import { RideAlertService } from '../../../core/ride-alert.service';
 import { SessionStore } from '../../../core/session.store';
 import { SocketService } from '../../../core/socket.service';
@@ -96,6 +100,7 @@ interface Dashboard {
     VehicleIconComponent,
     FormsModule,
     DecimalPipe,
+    DatePipe,
     IonHeader,
     IonToolbar,
     IonContent,
@@ -131,6 +136,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   session = inject(SessionStore);
   i18n = inject(I18nService);
   readonly appUpdate = inject(AppUpdateService);
+  private dual = inject(DualModeService);
 
   readonly vehicleMeta = vehicleMeta;
 
@@ -144,7 +150,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   constructor() {
-    addIcons({ downloadOutline, giftOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+    addIcons({ downloadOutline, giftOutline, swapHorizontalOutline, briefcaseOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit() {
@@ -326,6 +332,9 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
     const sheet = await this.actions.create({
       header: `${this.user()?.name} • ${this.user()?.vehicleNumber}`,
       buttons: [
+        ...(this.user()?.partTime
+          ? [{ text: this.i18n.t('menu.toRider'), icon: 'swap-horizontal-outline', cssClass: 'menu-dual', handler: () => void this.toRider() }]
+          : []),
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => this.openProfile() },
         { text: this.i18n.t('menu.earnings'), icon: 'wallet-outline', handler: () => this.openEarnings() },
         { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/driver/history') },
@@ -352,6 +361,47 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
       componentProps: { autoGps: true, fromDriver: true, initialName },
     });
     await m.present();
+  }
+
+  /** "On my way" place, if set and not expired. */
+  heading = computed(() => {
+    const h = this.data()?.user.heading;
+    return h && h.lat != null && new Date(h.until).getTime() > Date.now() ? h : null;
+  });
+
+  async setHeading() {
+    const m = await this.modalCtrl.create({ component: MapPickerComponent, componentProps: { mode: 'drop' } });
+    await m.present();
+    const { data } = await m.onWillDismiss<Landmark>();
+    if (!data) return;
+    try {
+      const { heading } = await this.api.put<{ heading: User['heading'] }>('/api/drivers/heading', { lat: data.lat, lng: data.lng, name: data.name });
+      this.patchHeading(heading ?? null);
+      await this.ui.toast(this.i18n.t('way.saved'), 'success');
+      void this.alerts.fetchOpen();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  async clearHeading() {
+    try {
+      await this.api.put('/api/drivers/heading', { clear: true });
+      this.patchHeading(null);
+      void this.alerts.fetchOpen();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  private patchHeading(heading: User['heading']) {
+    const d = this.data();
+    if (d) this.data.set({ ...d, user: { ...d.user, heading } });
+  }
+
+  private async toRider() {
+    if (this.presence.online() && !(await this.ui.confirm(this.i18n.t('menu.toRider'), this.i18n.t('common.goOfflineFirst')))) return;
+    await this.dual.switchTo('RIDER');
   }
 
   private async logout() {

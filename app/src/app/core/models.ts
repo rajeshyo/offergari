@@ -36,10 +36,14 @@ export interface User {
   assignedRouteId?: string | null;
   passExpiryDate?: string;
   createdAt?: string;
+  // dual mode: a rider who also drives part-time
+  partTime?: boolean;
+  helmetPledge?: boolean;
+  heading?: { lat: number; lng: number; name: string; until: string } | null;
 }
 
 export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
-export type DocType = 'DL' | 'RC' | 'ID' | 'VEHICLE';
+export type DocType = 'DL' | 'RC' | 'ID' | 'VEHICLE' | 'SELFIE';
 export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface DriverDocument {

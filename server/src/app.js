@@ -60,6 +60,7 @@ function createApp() {
   app.get('/download', (_req, res) => res.redirect('/api/app/download'));
   app.use('/api/drivers', require('./routes/drivers'));
   app.use('/api/riders', require('./routes/riders'));
+  app.use('/api/dual', require('./routes/dual'));
   app.use('/api/admin', require('./routes/admin'));
   const rewards = require('./routes/rewards');
   app.use('/api/push', rewards.push);

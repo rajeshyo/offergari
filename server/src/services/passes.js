@@ -14,7 +14,7 @@ const HOUR = 3600 * 1000;
 
 /** Add hours to a driver's pass from max(now, expiry). */
 async function extendHours(driverId, hours) {
-  const d = await User.findOne({ _id: driverId, role: 'DRIVER' });
+  const d = await User.findOne({ _id: driverId, ...User.DRIVER_Q() });
   if (!d) throw new HttpError(404, 'Driver not found');
   const from = Math.max(Date.now(), d.passExpiryDate?.getTime() || 0);
   d.passExpiryDate = new Date(from + hours * HOUR);
@@ -29,7 +29,7 @@ async function grant(driverId, plan) {
   const kind = PASS_KINDS[plan];
   if (!kind) throw new HttpError(400, 'Unknown pass');
   if (plan === 'SHIFT4') {
-    const d = await User.findOneAndUpdate({ _id: driverId, role: 'DRIVER' }, { $inc: { shiftPasses: 1 } }, { new: true });
+    const d = await User.findOneAndUpdate({ _id: driverId, ...User.DRIVER_Q() }, { $inc: { shiftPasses: 1 } }, { new: true });
     if (!d) throw new HttpError(404, 'Driver not found');
     return d;
   }

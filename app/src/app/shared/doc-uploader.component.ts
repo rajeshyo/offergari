@@ -9,7 +9,7 @@ import { UiService } from '../core/ui.service';
 import { compressImage } from '../core/util';
 
 const ALL_TYPES: DocType[] = ['DL', 'RC', 'ID', 'VEHICLE'];
-const ICON: Record<DocType, string> = { DL: '🪪', RC: '📄', ID: '🆔', VEHICLE: '🛺' };
+const ICON: Record<DocType, string> = { DL: '🪪', RC: '📄', ID: '🆔', VEHICLE: '🛺', SELFIE: '🤳' };
 
 /** Driver document list with Camera / Gallery upload per document. */
 @Component({
@@ -92,6 +92,10 @@ export class DocUploaderComponent {
 
   info = input.required<VerificationInfo>();
   locked = input(false);
+  /** API base: /api/drivers/documents, or /api/dual/documents for a part-timer still in rider mode */
+  base = input('/api/drivers/documents');
+  /** Show only these documents (default: the four driver documents) */
+  types = input<DocType[] | null>(null);
   updated = output<VerificationInfo>();
 
   readonly icon = ICON;
@@ -102,7 +106,7 @@ export class DocUploaderComponent {
 
   rows = computed(() => {
     const info = this.info();
-    return ALL_TYPES.map((type) => {
+    return (this.types() ?? ALL_TYPES).map((type) => {
       const doc = info.documents.find((d) => d.type === type);
       return {
         type,
@@ -134,7 +138,7 @@ export class DocUploaderComponent {
     try {
       const image = await compressImage(file);
       const res = await this.api.post<{ status: VerificationInfo['status']; documents: VerificationInfo['documents'] }>(
-        '/api/drivers/documents',
+        this.base(),
         { type, image }
       );
       this.updated.emit({ ...this.info(), status: res.status, documents: res.documents });
@@ -148,7 +152,7 @@ export class DocUploaderComponent {
 
   async view(type: DocType) {
     try {
-      this.preview.set(await this.api.blobUrl(`/api/drivers/documents/${type}/image`));
+      this.preview.set(await this.api.blobUrl(`${this.base()}/${type}/image`));
     } catch (e) {
       await this.ui.error(e);
     }
