@@ -16,7 +16,7 @@ const { getIO } = require('../sockets/io');
 const config = require('../config');
 const rides = require('../services/rideService');
 const releases = require('../services/appRelease');
-const { AppRelease, RideFeedback, AdBanner, Coupon } = require('../models');
+const { AppRelease, RideFeedback, AdBanner, Coupon, SupportTicket } = require('../models');
 const { parseDataUrl } = require('../utils/image');
 const banners = require('./banners');
 
@@ -87,7 +87,9 @@ router.get('/stats', async (_req, res) => {
     User.countDocuments({ role: 'RIDER', createdAt: { $gte: startToday } }),
     User.countDocuments({ role: 'DRIVER', createdAt: { $gte: startToday } }),
   ]);
+  const openSupport = await SupportTicket.countDocuments({ status: 'OPEN' });
   res.json({
+    openSupport,
     today: {
       ...summary.today,
       passCount: passToday[0]?.n || 0,
@@ -502,6 +504,63 @@ router.post('/pass-requests/:id/reject', async (req, res) => {
   if (!pr) throw new HttpError(409, 'Request already reviewed');
   notifyUser(pr.driverId, { type: 'PASS_REJECTED', en: ['❌ Recharge not approved', `We could not find payment for UTR ${pr.utr}. Check the ID and try again.`], bn: ['❌ রিচার্জ অনুমোদিত হয়নি', `UTR ${pr.utr}-এর পেমেন্ট পাওয়া যায়নি। আইডি দেখে আবার চেষ্টা করুন।`] });
   res.json({ request: pr });
+});
+
+/* ------------------------- Feedback & Support ------------------------ */
+
+const PERSON = 'name phone role isBlocked vehicleType vehicleNumber';
+
+/** GET /api/admin/support?status=OPEN|RESOLVED|REJECTED */
+router.get('/support', async (req, res) => {
+  const filter = req.query.status ? { status: req.query.status } : {};
+  const items = await SupportTicket.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .populate('userId', PERSON)
+    .populate('againstUserId', PERSON)
+    .populate('rideId', 'status pickupLandmark.name dropLandmark.name finalAgreedFare offeredFare createdAt cancelledBy noShow')
+    .lean();
+  const open = await SupportTicket.countDocuments({ status: 'OPEN' });
+  res.json({ items, open });
+});
+
+/**
+ * PATCH /api/admin/support/:id  { status: RESOLVED|REJECTED, adminNote, block?: 'REPORTED'|'REPORTER' }
+ * Marks the request done, optionally blocks the reported person (or the reporter, for a false complaint),
+ * and sends the reporter the admin's reply.
+ */
+router.patch('/support/:id', async (req, res) => {
+  const t = await SupportTicket.findById(req.params.id);
+  if (!t) throw new HttpError(404, 'Request not found');
+  const status = ['RESOLVED', 'REJECTED', 'OPEN'].includes(req.body?.status) ? req.body.status : 'RESOLVED';
+  const note = String(req.body?.adminNote || '').trim().slice(0, 500);
+  const block = req.body?.block;
+  let blockId = null;
+  if (block === 'REPORTED') {
+    if (!t.againstUserId) throw new HttpError(400, 'No other person on this request');
+    blockId = t.againstUserId;
+    t.action = 'BLOCKED_REPORTED';
+  } else if (block === 'REPORTER') {
+    blockId = t.userId;
+    t.action = 'BLOCKED_REPORTER';
+  }
+  if (blockId) {
+    const u = await User.findOneAndUpdate({ _id: blockId, role: { $ne: 'ADMIN' } }, { $set: { isBlocked: true, isOnline: false } }, { new: true });
+    if (!u) throw new HttpError(404, 'User not found');
+    getIO()?.in(`user:${u._id}`).disconnectSockets(true);
+  }
+  t.status = status;
+  t.adminNote = note;
+  t.resolvedAt = status === 'OPEN' ? null : new Date();
+  await t.save();
+  if (status !== 'OPEN' && t.action !== 'BLOCKED_REPORTER') {
+    notifyUser(t.userId, {
+      type: 'SUPPORT_REPLY',
+      en: [status === 'RESOLVED' ? '✅ Your support request is resolved' : 'ℹ️ Reply to your support request', note || 'Thank you for telling us.'],
+      bn: [status === 'RESOLVED' ? '✅ আপনার সমস্যার সমাধান হয়েছে' : 'ℹ️ আপনার অনুরোধের উত্তর', note || 'জানানোর জন্য ধন্যবাদ।'],
+    });
+  }
+  res.json({ ticket: t });
 });
 
 /* ------------------------------- Users ------------------------------- */

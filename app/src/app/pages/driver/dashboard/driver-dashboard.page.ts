@@ -28,6 +28,7 @@ import { addIcons } from 'ionicons';
 import {
   giftOutline,
   swapHorizontalOutline,
+  helpBuoyOutline,
   briefcaseOutline,
   downloadOutline,
   documentTextOutline,
@@ -150,7 +151,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   constructor() {
-    addIcons({ downloadOutline, giftOutline, swapHorizontalOutline, briefcaseOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+    addIcons({ helpBuoyOutline, downloadOutline, giftOutline, swapHorizontalOutline, briefcaseOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit() {
@@ -342,6 +343,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        { text: this.i18n.t('menu.supportFeedback'), icon: 'help-buoy-outline', handler: () => void this.router.navigateByUrl('/driver/support') },
         {
           text: this.appUpdate.isAndroidApp ? this.i18n.t('menu.updateApp') : this.i18n.t('menu.downloadApp'),
           icon: 'download-outline',

@@ -55,6 +55,25 @@ async function resolveStop({ id, point }, what) {
   throw new HttpError(400, 'Pickup and drop are required');
 }
 
+/**
+ * Stops in between (city trips): [{ id } | { lat, lng }], at most `max`.
+ * Accepts an array or a JSON string (query string). Returns snapshots in order.
+ */
+async function resolveVia(list, max = 2) {
+  let arr = list;
+  if (typeof arr === 'string') {
+    try {
+      arr = JSON.parse(arr);
+    } catch {
+      throw new HttpError(400, 'Invalid stops');
+    }
+  }
+  if (!arr) return [];
+  if (!Array.isArray(arr)) throw new HttpError(400, 'Invalid stops');
+  if (arr.length > max) throw new HttpError(400, `You can add at most ${max} stops`, 'TOO_MANY_STOPS');
+  return Promise.all(arr.map((s) => resolveStop({ id: s?.id || s?._id, point: s?.lat !== undefined ? s : null }, 'stop')));
+}
+
 /** India, roughly: outstation drops must be inside it. */
 const inIndia = (p) => p.lat > 6 && p.lat < 37.5 && p.lng > 68 && p.lng < 97.5;
 
@@ -75,4 +94,4 @@ async function resolveOutstationDrop({ id, point }) {
   return { zone: geo?.area || 'Outstation', name: geo?.name || 'Pinned location', lat: p.lat, lng: p.lng, pin: true };
 }
 
-module.exports = { resolveStop, resolveOutstationDrop, parsePoint, snapshot, PIN_MAX_FROM_PLACE_KM };
+module.exports = { resolveVia, resolveStop, resolveOutstationDrop, parsePoint, snapshot, PIN_MAX_FROM_PLACE_KM };

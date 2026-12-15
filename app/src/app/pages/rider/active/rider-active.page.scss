@@ -53,3 +53,7 @@
   &.off { background: rgba(250, 204, 21, 0.1); color: #facc15; .dot { background: #facc15; } }
 }
 @keyframes blink { 50% { opacity: 0.25; } }
+
+og-wait-timer { display: block; margin-top: 8px; }
+.y { color: #facc15; }
+.wait-incl { color: #fca5a5 !important; font-size: 11px; }

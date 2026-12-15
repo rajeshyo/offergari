@@ -61,6 +61,15 @@
             }
           </div>
         </div>
+        @for (s of r.viaStops ?? []; track $index) {
+          <div class="stop via" data-test="trip-stop">
+            <span class="y">◆</span>
+            <div>
+              <small>{{ 'stop.label' | t: { n: $index + 1 } }}</small>
+              <b>{{ i18n.lm(s) }}</b>
+            </div>
+          </div>
+        }
         <div class="stop" [class.target]="started()">
           <span class="r">■</span>
           <div>
@@ -110,6 +119,15 @@
         </ion-button>
       }
 
+      @if (r.status === 'ARRIVED' && r.arrivedAt) {
+        <og-wait-timer [arrivedAt]="r.arrivedAt" [rules]="r.waitRules ?? defaultWait" who="DRIVER" (over)="noShowReady.set(true)"></og-wait-timer>
+        @if (noShowReady()) {
+          <button class="noshow" (click)="noShow()" [disabled]="busy() === 'noshow'" data-test="no-show">
+            {{ 'noshow.btn' | t: { fee: r.waitRules?.noShowFee ?? 30 } }}
+          </button>
+        }
+      }
+
       @if (r.status === 'ACCEPTED' || r.status === 'ARRIVED') {
         <div class="pinpad">
           <div class="pin-title">{{ 'trip.enterPin' | t }}</div>
@@ -130,6 +148,9 @@
         <ion-button expand="block" class="cta big" (click)="complete()" [disabled]="busy() === 'complete'">
           @if (busy() === 'complete') { <ion-spinner name="crescent"></ion-spinner> } @else { ✅ {{ 'trip.complete' | t }} ₹{{ r.finalAgreedFare }} }
         </ion-button>
+        @if (r.waitingFee) {
+          <div class="wait-incl">⏱️ {{ 'wait.included' | t: { fee: r.waitingFee, min: r.waitingMinutes } }}</div>
+        }
       } @else {
         <ion-button expand="block" fill="clear" color="danger" (click)="cancel()">{{ 'trip.cancel' | t }}</ion-button>
       }

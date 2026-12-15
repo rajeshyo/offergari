@@ -1,4 +1,5 @@
 import { RateDriverComponent } from '../../../shared/rate-driver.component';
+import { WaitTimerComponent } from '../../../shared/wait-timer.component';
 import { AlertSoundService } from '../../../core/alert-sound.service';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
@@ -38,7 +39,7 @@ interface DriverLocation {
 @Component({
   selector: 'app-rider-active',
   standalone: true,
-  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe],
+  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe, WaitTimerComponent],
   templateUrl: './rider-active.page.html',
   styleUrls: ['./rider-active.page.scss'],
 })

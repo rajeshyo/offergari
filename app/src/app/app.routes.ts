@@ -44,6 +44,16 @@ export const routes: Routes = [
     canActivate: [roleGuard('RIDER')],
     loadComponent: () => import('./pages/drive/drive-apply.page').then((m) => m.DriveApplyPage),
   },
+  {
+    path: 'rider/support',
+    canActivate: [roleGuard('RIDER')],
+    loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
+  },
+  {
+    path: 'driver/support',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
+  },
   // ---- Driver ----
   {
     path: 'driver',

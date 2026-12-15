@@ -141,3 +141,8 @@ og-ad-banners { margin-top: 2px; }
 .out-card .when { margin: 0; }
 .out-sum { color: #facc15; font-weight: 800; font-size: 13.5px; }
 .vcard .rate { color: #facc15; font-weight: 700; }
+
+/* Stops in between */
+.dot.yellow { background: #facc15; color: #facc15; transform: rotate(45deg); border-radius: 3px; width: 12px; height: 12px; margin: 0 1px; }
+.stop.via b { font-size: 15px; }
+.add-stop { display: flex; align-items: center; gap: 6px; background: none; color: #facc15; font-weight: 700; font-size: 14px; padding: 4px 0 8px 22px; ion-icon { font-size: 18px; } }

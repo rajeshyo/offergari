@@ -13,4 +13,5 @@ module.exports = {
   TripLog: require('./TripLog'),
   AdBanner: require('./AdBanner'),
   Coupon: require('./Coupon'),
+  SupportTicket: require('./SupportTicket'),
 };

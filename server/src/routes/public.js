@@ -30,6 +30,9 @@ router.get('/config', async (_req, res) => {
     bidFloorRatio: BID_FLOOR_RATIO,
     lateCancelMinutes: config.lateCancelMinutes,
     lateCancelPenalty: config.lateCancelPenalty,
+    wait: { freeMin: config.waitFreeMinutes, perMin: config.waitFeePerMinute, maxMin: config.waitMaxMinutes },
+    maxStops: config.maxStops,
+    dispatchRadiusKm: config.dispatchRadiusKm,
     searchWindowSec: config.searchWindowSec,
     counterBidSec: config.counterBidSec,
     driverAlertSec: config.driverAlertSec,
@@ -114,7 +117,8 @@ router.get('/fares/estimate', requireAuth, async (req, res) => {
     stops.resolveStop({ id: q.pickupId, point: pt(q.pickupLat, q.pickupLng) }, 'pickup'),
     stops.resolveStop({ id: q.dropId, point: pt(q.dropLat, q.dropLng) }, 'drop'),
   ]);
-  const estimates = estimateAll(pickup, drop);
+  const via = await stops.resolveVia(q.stops, config.maxStops);
+  const estimates = estimateAll(pickup, drop, new Date(), via);
   res.json({ distanceKm: estimates[0].distanceKm, isNightSurge: estimates[0].isNightSurge, estimates });
 });
 

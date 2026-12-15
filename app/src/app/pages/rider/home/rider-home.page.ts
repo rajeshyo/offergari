@@ -21,6 +21,7 @@ import { addIcons } from 'ionicons';
 import {
   giftOutline,
   swapHorizontalOutline,
+  helpBuoyOutline,
   briefcaseOutline,
   downloadOutline,
   addCircleOutline,
@@ -169,6 +170,9 @@ export class RiderHomePage {
     return !!f && !!p && metresBetween(f, p) <= 1500;
   });
   drop = signal<Landmark | null>(null);
+  /** Stops in between pickup and drop (city trips) */
+  stops = signal<Landmark[]>([]);
+  readonly maxStops = 2;
   popular = signal<Landmark[]>([]);
   estimates = signal<FareEstimate[]>([]);
   private chosenType = signal<VehicleType>('BIKE');
@@ -198,6 +202,7 @@ export class RiderHomePage {
 
   constructor() {
     addIcons({
+      helpBuoyOutline,
       downloadOutline,
       giftOutline,
       swapHorizontalOutline,
@@ -254,6 +259,7 @@ export class RiderHomePage {
     if (!OUT_TYPES.includes(this.chosenType())) this.chosenType.set('CAB');
     // A city drop is not an outstation drop (and the other way round): choose it again.
     this.drop.set(null);
+    this.stops.set([]);
     this.estimates.set([]);
     this.outInfo.set(null);
   }
@@ -445,6 +451,7 @@ export class RiderHomePage {
       const res = await this.api.get<{ estimates: FareEstimate[]; distanceKm: number; nights?: number; nightCharge?: number }>('/api/fares/estimate', {
         ...(p.pin ? { pickupLat: p.lat, pickupLng: p.lng } : { pickupId: p._id }),
         ...(d.pin ? { dropLat: d.lat, dropLng: d.lng } : { dropId: d._id }),
+        ...(!out && this.stops().length ? { stops: JSON.stringify(this.viaPayload()) } : {}),
         ...(out
           ? {
               trip: 'OUTSTATION',
@@ -549,6 +556,7 @@ export class RiderHomePage {
         ...(fix ? { pickupLat: fix.lat, pickupLng: fix.lng, pickupAccuracy: fix.accuracy } : {}),
         ...this.stopPayload('pickup', this.pickup()!),
         ...this.stopPayload('drop', this.drop()!),
+        ...(!this.outstation() && this.stops().length ? { stops: this.viaPayload() } : {}),
         vehicleType: this.vehicleType(),
         offeredFare: this.offer(),
         paymentMode: this.paymentMode(),
@@ -591,6 +599,30 @@ export class RiderHomePage {
   }
 
   /** Saved place -> its id; exact map pin -> its coordinates. */
+  async addStop() {
+    if (this.stops().length >= this.maxStops) return void this.ui.toast(this.i18n.t('stop.max', { n: this.maxStops }), 'warning');
+    const last = this.stops().at(-1) ?? this.pickup();
+    const m = await this.modal.create({
+      component: MapPickerComponent,
+      componentProps: { mode: 'drop', start: null, other: last },
+    });
+    await m.present();
+    const { data } = await m.onWillDismiss<Landmark>();
+    if (!data) return;
+    this.stops.update((s) => [...s, data]);
+    void this.loadEstimates();
+  }
+
+  removeStop(i: number) {
+    this.stops.update((s) => s.filter((_, k) => k !== i));
+    void this.loadEstimates();
+  }
+
+  /** Stops for the API: saved place id or exact pin */
+  private viaPayload() {
+    return this.stops().map((s) => (s.pin ? { lat: s.lat, lng: s.lng } : { id: s._id }));
+  }
+
   private stopPayload(kind: 'pickup' | 'drop', s: Landmark) {
     return s.pin ? { [kind + 'Point']: { lat: s.lat, lng: s.lng } } : { [kind + 'LandmarkId']: s._id };
   }
@@ -633,6 +665,7 @@ export class RiderHomePage {
         { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        { text: this.i18n.t('menu.supportFeedback'), icon: 'help-buoy-outline', handler: () => void this.router.navigateByUrl('/rider/support') },
         {
           text: this.appUpdate.isAndroidApp ? this.i18n.t('menu.updateApp') : this.i18n.t('menu.downloadApp'),
           icon: 'download-outline',

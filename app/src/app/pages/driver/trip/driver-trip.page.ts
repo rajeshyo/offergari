@@ -17,13 +17,14 @@ import { ago, fmtDistance, initials, mapsDirectionsLink, mapsPinLink, metresBetw
 import { vehicleMeta } from '../../../core/vehicles';
 import { UpiQrComponent } from '../../../shared/upi-qr.component';
 import { MiniMapComponent } from '../../../shared/mini-map.component';
+import { WaitTimerComponent } from '../../../shared/wait-timer.component';
 import { AddPlaceComponent } from '../../../shared/add-place.component';
 import { LocationService } from '../../../core/location.service';
 
 @Component({
   selector: 'app-driver-trip',
   standalone: true,
-  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe, MiniMapComponent],
+  imports: [DecimalPipe, IonHeader, IonToolbar, IonContent, IonButton, IonIcon, IonSpinner, TranslatePipe, MiniMapComponent, WaitTimerComponent],
   templateUrl: './driver-trip.page.html',
   styleUrls: ['./driver-trip.page.scss'],
 })
@@ -210,6 +211,28 @@ export class DriverTripPage implements OnInit, OnDestroy {
       const res = await this.socket.emit<{ ride: Ride }>('complete_ride', { rideId: this.rideId });
       this.apply(res.ride);
     } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  readonly defaultWait = { freeMin: 2, perMin: 2, maxMin: 15, noShowFee: 30 };
+  noShowReady = signal(false);
+
+  /** Waited the full time and the passenger never came: cancel, passenger owes the no-show fee. */
+  async noShow() {
+    const fee = this.ride()?.waitRules?.noShowFee ?? 30;
+    const ok = await this.ui.confirm(this.i18n.t('noshow.confirmTitle'), this.i18n.t('noshow.confirmMsg', { fee }), this.i18n.t('common.yes'), true);
+    if (!ok) return;
+    this.busy.set('noshow');
+    this.finished = true;
+    try {
+      await this.socket.emit('cancel_ride', { rideId: this.rideId, noShow: true });
+      await this.ui.toast(this.i18n.t('noshow.done', { fee }), 'success', 5000);
+      await this.done();
+    } catch (e) {
+      this.finished = false;
       await this.ui.error(e);
     } finally {
       this.busy.set(null);

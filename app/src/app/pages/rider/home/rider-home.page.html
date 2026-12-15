@@ -66,6 +66,19 @@
         </button>
       </div>
       <div class="line"></div>
+      @for (s of stops(); track $index) {
+        <div class="stop via" data-test="home-stop">
+          <span class="dot yellow"><i></i></span>
+          <div class="txt">
+            <small>{{ 'stop.label' | t: { n: $index + 1 } }}</small>
+            <b>{{ i18n.lm(s) }}</b>
+          </div>
+          <button class="icon-btn" (click)="$event.stopPropagation(); removeStop($index)" [attr.aria-label]="'stop.remove' | t">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        <div class="line"></div>
+      }
       <div class="stop" (click)="choose('drop')">
         <span class="dot red"><i></i></span>
         <div class="txt">
@@ -79,6 +92,11 @@
         </div>
         <ion-icon name="chevron-forward-outline" class="muted"></ion-icon>
       </div>
+      @if (!outstation() && stops().length < maxStops) {
+        <button class="add-stop" (click)="addStop()" data-test="add-stop">
+          <ion-icon name="add-circle-outline"></ion-icon> {{ 'stop.add' | t }}
+        </button>
+      }
     </div>
     @if (farFromLandmark(); as far) {
       <button class="far-hint" (click)="addPlace()">

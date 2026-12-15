@@ -54,6 +54,15 @@
       @if (alert.landmarkNote) {
         <div class="note">📝 {{ alert.landmarkNote }}</div>
       }
+      @for (s of alert.viaStops ?? []; track $index) {
+        <div class="stop via" data-test="alert-stop">
+          <span class="y">◆</span>
+          <div>
+            <small>{{ 'stop.label' | t: { n: $index + 1 } }}</small>
+            <b>{{ i18n.lm(s) }}</b>
+          </div>
+        </div>
+      }
       <div class="stop">
         <span class="r">■</span>
         <div>

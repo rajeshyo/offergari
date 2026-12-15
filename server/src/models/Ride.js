@@ -56,6 +56,8 @@ const rideSchema = new mongoose.Schema(
     dispatchedAt: Date,
     pickupLandmark: { type: landmarkSnapshot, required: true },
     dropLandmark: { type: landmarkSnapshot, required: true },
+    // Stops in between, in order (city trips, up to config.maxStops)
+    viaStops: { type: [landmarkSnapshot], default: undefined },
     landmarkNote: { type: String, trim: true, maxlength: 120, default: '' },
     // Rider's exact GPS at booking (only kept when it is near the chosen pickup landmark),
     // and their live location while waiting for the driver. Shown to the assigned driver.
@@ -89,6 +91,10 @@ const rideSchema = new mongoose.Schema(
     cancelledBy: { type: String, enum: ['RIDER', 'DRIVER', 'SYSTEM', 'ADMIN', null], default: null },
     cancelReason: { type: String, default: '' },
     penaltyApplied: { type: Boolean, default: false },
+    noShow: { type: Boolean, default: false }, // driver waited the full time and the rider never came
+    // Waiting at pickup, charged when the trip starts (already included in finalAgreedFare)
+    waitingMinutes: { type: Number, default: 0 },
+    waitingFee: { type: Number, default: 0 },
 
     riderRating: { type: Number, min: 1, max: 5 }, // rider's rating of the driver
   },

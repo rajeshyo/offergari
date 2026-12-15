@@ -145,6 +145,7 @@
   /* ----------------------------- navigation ---------------------------- */
 
   const TITLES = {
+    support: 'Feedback & Support',
     dashboard: 'Dashboard',
     drivers: 'Driver approvals & passes',
     passes: 'Subscription pass requests',
@@ -163,6 +164,7 @@
     banners: 'Ad banners (rider home screen)',
   };
   const LOADERS = {
+    support: loadSupport,
     dashboard: loadDashboard,
     drivers: loadDrivers,
     passes: loadPasses,
@@ -280,6 +282,7 @@
     $('#badge-vehicles').textContent = s.vehicleChanges || '';
     $('#badge-places').textContent = s.pendingPlaces || '';
     $('#badge-feedback').textContent = s.newFeedback || '';
+    $('#badge-support').textContent = s.openSupport || '';
     const { items } = await api('GET', '/api/admin/rides?status=active&limit=50');
     renderRides($('#live-rides'), items, 'No live rides right now');
   }
@@ -787,6 +790,83 @@
     } catch (err) {
       toast(err.message, true);
     }
+  });
+
+  /* ------------------------- feedback & support ----------------------- */
+
+  const SUPPORT_CAT = {
+    APP_PROBLEM: '📱 App problem', PAYMENT: '💸 Payment', FARE: '🧾 Fare', DRIVER_BEHAVIOUR: '🧑‍✈️ Driver behaviour',
+    RIDER_BEHAVIOUR: '🧍 Passenger behaviour', FRAUD: '🚨 Fraud', SAFETY: '🛡️ Safety', SUGGESTION: '💡 Suggestion', OTHER: '❓ Other',
+  };
+  state.supportStatus = 'OPEN';
+  let supportCache = [];
+  const who = (u) => (u ? `<b>${esc(u.name)}</b> <span class="tag ${u.role === 'DRIVER' ? 'blue' : ''}">${u.role === 'DRIVER' ? 'driver' : 'rider'}</span>${u.isBlocked ? ' <span class="tag red">blocked</span>' : ''}<br><span class="muted small">${esc(u.phone)}${u.vehicleNumber ? ' • ' + esc(u.vehicleNumber) : ''}</span>` : '—');
+  async function loadSupport() {
+    const { items, open } = await api('GET', `/api/admin/support?status=${state.supportStatus}`);
+    supportCache = items;
+    $('#badge-support').textContent = open || '';
+    table(
+      $('#support-table'),
+      ['When', 'From', 'Problem', 'Ride / about', 'Status', 'Actions'],
+      items.map((t) => {
+        const r = t.rideId;
+        const ride = r ? `<span class="small">${esc(r.pickupLandmark?.name || '')} → ${esc(r.dropLandmark?.name || '')}<br>${esc(r.status)}${r.noShow ? ' • no-show' : ''} • ₹${esc(r.finalAgreedFare ?? r.offeredFare ?? '')} • ${fmtDate(r.createdAt)}</span>` : '<span class="muted small">no ride</span>';
+        const tag = t.status === 'OPEN' ? 'yellow' : t.status === 'RESOLVED' ? 'green' : '';
+        return `<tr>
+          <td class="small">${fmtDate(t.createdAt)}</td>
+          <td>${who(t.userId)}</td>
+          <td style="max-width:340px"><b>${SUPPORT_CAT[t.category] || esc(t.category)}</b><br>${esc(t.message)}</td>
+          <td>${ride}${t.againstUserId ? '<br><span class="small muted">About:</span> ' + who(t.againstUserId) : ''}</td>
+          <td><span class="tag ${tag}">${t.status === 'REJECTED' ? 'not valid' : t.status.toLowerCase()}</span>${t.action !== 'NONE' ? '<br><span class="tag red small">' + (t.action === 'BLOCKED_REPORTED' ? 'reported user blocked' : 'reporter blocked') + '</span>' : ''}${t.adminNote ? '<br><span class="small muted">' + esc(t.adminNote) + '</span>' : ''}</td>
+          <td><div class="actions"><button class="btn sm ${t.status === 'OPEN' ? 'primary' : ''}" data-sact="review" data-id="${t._id}">Review</button></div></td>
+        </tr>`;
+      }),
+      'Nothing here'
+    );
+  }
+
+  async function reviewSupport(t) {
+    const form = await modal(
+      'Support request',
+      `<p class="small muted">${SUPPORT_CAT[t.category] || t.category} • ${fmtDate(t.createdAt)}</p>
+       <p>${esc(t.message)}</p>
+       <p class="small">From: ${who(t.userId)}</p>
+       ${t.againstUserId ? '<p class="small">About: ' + who(t.againstUserId) + '</p>' : ''}
+       <label>Decision<select name="status">
+         <option value="RESOLVED" ${t.status !== 'REJECTED' ? 'selected' : ''}>Justified / solved</option>
+         <option value="REJECTED" ${t.status === 'REJECTED' ? 'selected' : ''}>Not valid</option>
+         <option value="OPEN">Keep open</option></select></label>
+       <label>Action<select name="block">
+         <option value="">No block</option>
+         ${t.againstUserId ? '<option value="REPORTED">Block the reported ' + (t.againstUserId.role === 'DRIVER' ? 'driver' : 'rider') + ' (fraud)</option>' : ''}
+         <option value="REPORTER">Block the person who sent this (false complaint)</option></select></label>
+       <label>Reply (sent to the user)<textarea name="adminNote" rows="3" maxlength="500" placeholder="e.g. We checked your ride and blocked the driver. Sorry for the trouble.">${esc(t.adminNote || '')}</textarea></label>`,
+      'Save'
+    );
+    if (!form || form === 'rejected') return;
+    const body = Object.fromEntries(new FormData(form).entries());
+    if (body.block && !confirm('Block this account? They will be logged out and cannot use OfferGari until unblocked (Users page).')) return;
+    try {
+      await api('PATCH', `/api/admin/support/${t._id}`, body);
+      toast(body.block ? 'Saved and account blocked' : 'Saved');
+      loadSupport();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  $('#support-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-status]');
+    if (!b) return;
+    $$('#support-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    state.supportStatus = b.dataset.status;
+    loadSupport();
+  });
+  $('#support-table').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sact]');
+    if (!b) return;
+    const t = supportCache.find((x) => x._id === b.dataset.id);
+    if (t) reviewSupport(t);
   });
 
   /* -------------------------------- users ------------------------------ */

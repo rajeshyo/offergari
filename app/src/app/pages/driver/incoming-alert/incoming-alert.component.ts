@@ -38,7 +38,7 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
   @Input() alert!: RideAlert;
 
   readonly vehicleMeta = vehicleMeta;
-  readonly increments = [10, 20, 30];
+  readonly increments = [10, 20, 30, 40, 50];
 
   fare = signal(0);
   busy = signal<string | null>(null);

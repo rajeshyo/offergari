@@ -111,6 +111,7 @@ function alertPayload(ride, rider, distanceToPickupKm) {
     vehicleType: ride.vehicleType,
     pickup: ride.pickupLandmark,
     drop: ride.dropLandmark,
+    viaStops: ride.viaStops || [],
     landmarkNote: ride.landmarkNote,
     hasExactPickup: !!ride.pickupGps,
     distanceKm: ride.distanceKm,

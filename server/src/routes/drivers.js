@@ -130,6 +130,11 @@ router.post('/penalties/:riderId/confirm', async (req, res) => {
     }
   );
   if (!r.modifiedCount) throw new HttpError(404, 'No pending fee from this rider');
+  require('../services/notify').notifyUser(req.params.riderId, {
+    type: 'PENALTY_CLEARED',
+    en: ['✅ Fee received, you can book again', `${req.user.name} confirmed your payment. Thank you!`],
+    bn: ['✅ ফি পাওয়া গেছে, আবার বুক করতে পারবেন', `${req.user.name} আপনার পেমেন্ট নিশ্চিত করেছেন। ধন্যবাদ!`],
+  });
   res.json({ ok: true });
 });
 

@@ -35,6 +35,7 @@
           <a data-view="pricing">💰 Prices &amp; Recharge</a>
           <a data-view="referrals">🎁 Referrals</a>
           <a data-view="coupons">🏷️ Partner Coupons</a>
+          <a data-view="support">🆘 Support <span class="pill" id="badge-support"></span></a>
           <a data-view="users">👥 Users &amp; Penalties</a>
           <a data-view="landmarks">📍 Zones &amp; Landmarks</a>
           <a data-view="routes">🧭 Toto Routes</a>
@@ -162,6 +163,20 @@
             <button class="btn primary" id="coupon-add">+ Add coupon</button>
           </div>
           <div class="table-wrap"><table id="coupon-table"></table></div>
+        </section>
+
+        <!-- Feedback & Support -->
+        <section data-section="support" class="hidden">
+          <div class="toolbar">
+            <div class="tabs" id="support-tabs">
+              <button data-status="OPEN" class="on">Open</button>
+              <button data-status="RESOLVED">Resolved</button>
+              <button data-status="REJECTED">Not valid</button>
+              <button data-status="">All</button>
+            </div>
+            <p class="muted small" style="margin:0;flex:1">Problems sent from the app (menu → Feedback &amp; Support). Check the ride, reply, and block a fraud driver / rider if the complaint is justified.</p>
+          </div>
+          <div class="table-wrap"><table id="support-table"></table></div>
         </section>
 
         <!-- Users -->

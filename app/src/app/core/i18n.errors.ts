@@ -3,6 +3,7 @@
  * so the whole app reads in one language. Unknown texts are shown as they are.
  */
 import { DUAL_ERRORS_BN } from './i18n.dual';
+import { TRIP_ERRORS_BN } from './i18n.trip';
 
 export const ZONES_BN: Record<string, string> = {
   Airport: 'এয়ারপোর্ট',
@@ -155,7 +156,7 @@ const PATTERNS_BN: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
 ];
 
 export function errorBn(msg: string): string {
-  const exact = ERRORS_BN[msg.trim()] ?? DUAL_ERRORS_BN[msg.trim()];
+  const exact = ERRORS_BN[msg.trim()] ?? DUAL_ERRORS_BN[msg.trim()] ?? TRIP_ERRORS_BN[msg.trim()];
   if (exact) return exact;
   for (const [re, fn] of PATTERNS_BN) {
     const m = msg.trim().match(re);

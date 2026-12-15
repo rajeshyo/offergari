@@ -19,6 +19,12 @@ module.exports = {
   driverAlertSec: num(process.env.DRIVER_ALERT_SECONDS, 25),
   lateCancelMinutes: num(process.env.LATE_CANCEL_MINUTES, 5),
   lateCancelPenalty: num(process.env.LATE_CANCEL_PENALTY, 30),
+  // Driver waiting at pickup: first WAIT_FREE_MINUTES free, then WAIT_FEE_PER_MINUTE (₹) up to
+  // WAIT_MAX_MINUTES; after that the driver may cancel as "passenger didn't come" (no-show fee = lateCancelPenalty).
+  waitFreeMinutes: num(process.env.WAIT_FREE_MINUTES, 2),
+  waitFeePerMinute: num(process.env.WAIT_FEE_PER_MINUTE, 2),
+  waitMaxMinutes: num(process.env.WAIT_MAX_MINUTES, 15),
+  maxStops: 2, // stops in between pickup and drop
   // Free trial for new drivers: 15 days at most (a higher FREE_TRIAL_DAYS on the host is ignored).
   freeTrialDays: Math.min(num(process.env.FREE_TRIAL_DAYS, 15), 15),
 

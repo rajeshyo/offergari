@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const config = require('../config');
 const { User, Ride } = require('../models');
 const { HttpError } = require('../utils/errors');
-const { calculateFare, roadDistanceKm, minAllowedOffer } = require('../utils/pricing');
+const { calculateFare, roadDistanceKm, routeDistanceKm, minAllowedOffer } = require('../utils/pricing');
 const { haversineKm, round } = require('../utils/geo');
 const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('./notify');
@@ -49,6 +49,16 @@ const idStr = (v) => (v && v._id ? v._id.toString() : v ? v.toString() : null);
 /*  Client payload shapes                                             */
 /* ------------------------------------------------------------------ */
 
+const WAIT_RULES = { freeMin: config.waitFreeMinutes, perMin: config.waitFeePerMinute, maxMin: config.waitMaxMinutes, noShowFee: config.lateCancelPenalty };
+
+/** Paid waiting minutes and fee for a driver who waited from arrivedAt until `until`. */
+function waitingCharge(arrivedAt, until = new Date()) {
+  if (!arrivedAt) return { minutes: 0, fee: 0 };
+  const waited = Math.floor((until - new Date(arrivedAt)) / 60000);
+  const paid = Math.max(0, Math.min(waited, config.waitMaxMinutes) - config.waitFreeMinutes);
+  return { minutes: paid, fee: paid * config.waitFeePerMinute };
+}
+
 function driverCard(d, ride) {
   if (!d) return null;
   const card = {
@@ -82,6 +92,7 @@ const baseRide = (ride) => ({
   vehicleType: ride.vehicleType,
   pickupLandmark: ride.pickupLandmark,
   dropLandmark: ride.dropLandmark,
+  viaStops: ride.viaStops || [],
   landmarkNote: ride.landmarkNote,
   pickupGps: ride.pickupGps || null,
   riderLive: ride.riderLive || null,
@@ -99,6 +110,10 @@ const baseRide = (ride) => ({
   cancelledBy: ride.cancelledBy,
   cancelReason: ride.cancelReason,
   penaltyApplied: ride.penaltyApplied,
+  noShow: !!ride.noShow,
+  waitingMinutes: ride.waitingMinutes || 0,
+  waitingFee: ride.waitingFee || 0,
+  waitRules: WAIT_RULES,
   riderRating: ride.riderRating,
   createdAt: ride.createdAt,
   serviceType: ride.serviceType || 'RIDE',
@@ -239,10 +254,12 @@ async function createRide(rider, input) {
   if (haversineKm(pickup.lat, pickup.lng, drop.lat, drop.lng) < 0.05) {
     throw new HttpError(400, 'Pickup and drop must differ');
   }
+  // Stops in between (city trips only)
+  const via = isOutstation ? [] : await stops.resolveVia(input?.stops, config.maxStops);
 
   // Parcels go by bike only.
   const vehicleType = serviceType === 'PARCEL' ? 'BIKE' : input?.vehicleType;
-  const distanceKm = trip ? trip.distanceKm : roadDistanceKm(pickup, drop);
+  const distanceKm = trip ? trip.distanceKm : routeDistanceKm([pickup, ...via, drop]);
   let fare;
   try {
     fare = trip ? trip.estimates.find((e) => e.vehicleType === vehicleType) : calculateFare(vehicleType, distanceKm, scheduledAt || now);
@@ -262,6 +279,7 @@ async function createRide(rider, input) {
     vehicleType,
     pickupLandmark: pickup,
     dropLandmark: drop,
+    viaStops: via.length ? via : undefined,
     landmarkNote: String(landmarkNote).slice(0, 120),
     pickupGps: scheduledAt ? undefined : gpsNear(pickup, pickupLat, pickupLng, pickupAccuracy),
     serviceType,
@@ -317,7 +335,7 @@ async function counterBid(driver, { rideId, increment }) {
   assertRole(driver, 'DRIVER');
   assertDriverCanWork(driver);
   const inc = Number(increment);
-  if (![10, 20, 30].includes(inc)) throw new HttpError(400, 'Counter bid must be +₹10, +₹20 or +₹30');
+  if (![10, 20, 30, 40, 50].includes(inc)) throw new HttpError(400, 'Counter bid must be +₹10 to +₹50');
 
   const ride = await loadRide(rideId);
   if (ride.status !== 'BIDDING') throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
@@ -503,11 +521,17 @@ async function startTrip(driver, { rideId, pin }) {
   if (!['ACCEPTED', 'ARRIVED'].includes(ride.status)) throw new HttpError(409, 'Trip cannot be started now');
   if (Number(pin) !== ride.startPin) throw new HttpError(400, 'Wrong PIN. Ask the rider again.', 'WRONG_PIN');
 
-  const started = await Ride.findOneAndUpdate(
-    { _id: ride._id, status: { $in: ['ACCEPTED', 'ARRIVED'] } },
-    { $set: { status: 'IN_PROGRESS', startedAt: new Date(), arrivedAt: ride.arrivedAt || new Date() } },
-    { new: true }
-  );
+  const now = new Date();
+  const wait = waitingCharge(ride.arrivedAt, now);
+  const set = { status: 'IN_PROGRESS', startedAt: now, arrivedAt: ride.arrivedAt || now };
+  if (wait.fee > 0) {
+    Object.assign(set, {
+      waitingMinutes: wait.minutes,
+      waitingFee: wait.fee,
+      finalAgreedFare: (ride.finalAgreedFare ?? ride.offeredFare) + wait.fee,
+    });
+  }
+  const started = await Ride.findOneAndUpdate({ _id: ride._id, status: { $in: ['ACCEPTED', 'ARRIVED'] } }, { $set: set }, { new: true });
   if (!started) throw new HttpError(409, 'Trip cannot be started now');
   await broadcastStatus(started);
   User.findById(started.riderId)
@@ -575,10 +599,11 @@ async function completeRide(actor, { rideId }) {
  *    the driver confirms receipt.
  *  - Driver, before the trip starts: free (rider is notified to search again).
  */
-async function cancelRide(actor, { rideId, reason = '' }) {
+async function cancelRide(actor, { rideId, reason = '', noShow = false }) {
   const ride = await loadRide(rideId);
   const now = new Date();
   let penalty = false;
+  let isNoShow = false;
 
   if (actor.role === 'RIDER') {
     if (!ride.riderId.equals(actor._id)) throw new HttpError(403, 'Not your ride');
@@ -591,6 +616,15 @@ async function cancelRide(actor, { rideId, reason = '' }) {
   } else if (actor.role === 'DRIVER') {
     if (!ride.driverId || !ride.driverId.equals(actor._id)) throw new HttpError(403, 'Not your ride');
     if (!['ACCEPTED', 'ARRIVED'].includes(ride.status)) throw new HttpError(409, 'This trip cannot be cancelled now');
+    // Passenger didn't come: after waiting the full time at pickup the driver cancels and the rider owes the fee.
+    if (noShow) {
+      const waitedMin = ride.arrivedAt ? (now - ride.arrivedAt) / 60000 : 0;
+      if (ride.status !== 'ARRIVED' || waitedMin < config.waitMaxMinutes) {
+        throw new HttpError(409, `You can mark "passenger didn't come" after waiting ${config.waitMaxMinutes} minutes at pickup`, 'WAIT_MORE');
+      }
+      penalty = true;
+      isNoShow = true;
+    }
   } else if (actor.role !== 'ADMIN') {
     throw new HttpError(403, 'Not allowed');
   }
@@ -603,8 +637,9 @@ async function cancelRide(actor, { rideId, reason = '' }) {
         status: 'CANCELLED',
         cancelledAt: now,
         cancelledBy: actor.role,
-        cancelReason: String(reason).slice(0, 200),
+        cancelReason: isNoShow ? 'Passenger did not come' : String(reason).slice(0, 200),
         penaltyApplied: penalty,
+        noShow: isNoShow,
       },
     },
     { new: true }
@@ -613,7 +648,7 @@ async function cancelRide(actor, { rideId, reason = '' }) {
 
   // A free late-cancel earned by referring friends is used up instead of the fee.
   let waiverUsed = false;
-  if (penalty) {
+  if (penalty && !isNoShow) {
     const w = await User.updateOne({ _id: cancelled.riderId, cancelWaivers: { $gt: 0 } }, { $inc: { cancelWaivers: -1 } });
     if (w.modifiedCount) {
       waiverUsed = true;
@@ -650,7 +685,13 @@ async function cancelRide(actor, { rideId, reason = '' }) {
     sendPush(other, {
       title: say(other, 'Ride cancelled', 'রাইড বাতিল'),
       body:
-        actor.role === 'DRIVER'
+        isNoShow
+          ? say(
+              other,
+              `Your driver waited ${config.waitMaxMinutes} min at pickup. Pay the ₹${config.lateCancelPenalty} no-show fee to book again.`,
+              `ড্রাইভার ${config.waitMaxMinutes} মিনিট অপেক্ষা করেছেন। আবার বুক করতে ₹${config.lateCancelPenalty} জরিমানা দিন।`
+            )
+          : actor.role === 'DRIVER'
           ? say(other, 'Your driver cancelled. Please search again.', 'আপনার ড্রাইভার বাতিল করেছেন। আবার খুঁজুন।')
           : say(
               other,

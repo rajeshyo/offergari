@@ -139,12 +139,20 @@ function applyOverrides({ cityRates = {}, outstation = {} } = {}) {
 }
 
 /** Fare estimates for every vehicle type between two landmarks. */
-function estimateAll(pickup, drop, at = new Date()) {
-  const distanceKm = roadDistanceKm(pickup, drop);
+/** Road distance pickup -> stops... -> drop. */
+function routeDistanceKm(points) {
+  let km = 0;
+  for (let i = 1; i < points.length; i++) km += roadDistanceKm(points[i - 1], points[i]);
+  return round(km, 2);
+}
+
+function estimateAll(pickup, drop, at = new Date(), via = []) {
+  const distanceKm = routeDistanceKm([pickup, ...via, drop]);
   return VEHICLE_TYPES.map((vt) => ({ ...calculateFare(vt, distanceKm, at), capacity: RATE_CARD[vt].capacity }));
 }
 
 module.exports = {
+  routeDistanceKm,
   RATE_CARD,
   VEHICLE_TYPES,
   ROAD_DETOUR_FACTOR,

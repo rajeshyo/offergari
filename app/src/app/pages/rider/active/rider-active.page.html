@@ -20,6 +20,9 @@
           </div>
           <small>{{ 'active.pinHint' | t }}</small>
         </div>
+        @if (r.status === 'ARRIVED' && r.arrivedAt) {
+          <og-wait-timer [arrivedAt]="r.arrivedAt" [rules]="r.waitRules ?? { freeMin: 2, perMin: 2, maxMin: 15, noShowFee: 30 }" who="RIDER"></og-wait-timer>
+        }
       } @else if (r.status === 'IN_PROGRESS') {
         <div class="onride">🛣️ {{ 'active.onTrip' | t }} — {{ i18n.lm(r.dropLandmark) }}</div>
       }
@@ -64,6 +67,7 @@
           <div class="fare">
             <small>🔒 {{ 'active.locked' | t }}</small>
             <b>₹{{ r.finalAgreedFare }}</b>
+            @if (r.waitingFee) { <small class="wait-incl">{{ 'wait.included' | t: { fee: r.waitingFee, min: r.waitingMinutes } }}</small> }
             <small>{{ (r.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</small>
           </div>
         </div>
@@ -87,6 +91,9 @@
         <div><span class="g">●</span> {{ i18n.lm(r.pickupLandmark) }}</div>
         @if (r.landmarkNote) {
           <div class="note">📝 {{ r.landmarkNote }}</div>
+        }
+        @for (s of r.viaStops ?? []; track $index) {
+          <div><span class="y">◆</span> {{ i18n.lm(s) }} <small class="muted">({{ 'stop.label' | t: { n: $index + 1 } }})</small></div>
         }
         <div><span class="r">■</span> {{ i18n.lm(r.dropLandmark) }}</div>
         <div class="muted small">{{ r.distanceKm }} km • {{ i18n.vehicle(r.vehicleType) }}</div>

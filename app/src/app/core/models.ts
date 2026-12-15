@@ -151,6 +151,12 @@ export interface Ride {
   vehicleType: VehicleType;
   pickupLandmark: Landmark;
   dropLandmark: Landmark;
+  viaStops?: Landmark[];
+  arrivedAt?: string;
+  waitingMinutes?: number;
+  waitingFee?: number;
+  noShow?: boolean;
+  waitRules?: { freeMin: number; perMin: number; maxMin: number; noShowFee: number };
   landmarkNote?: string;
   pickupGps?: GpsPoint | null;
   riderLive?: GpsPoint | null;
@@ -196,6 +202,7 @@ export interface RideAlert {
   vehicleType: VehicleType;
   pickup: Landmark;
   drop: Landmark;
+  viaStops?: Landmark[];
   landmarkNote?: string;
   hasExactPickup?: boolean;
   distanceKm: number;
