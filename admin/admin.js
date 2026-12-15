@@ -349,6 +349,7 @@
       `Documents • ${driver.name} (${driver.phone})`,
       `<p class="small muted">${driver.partTime ? '<span class="tag blue">part-time (rider who drives)</span> ' : ''}${esc(driver.vehicleType)} • <span class="plate">${esc(driver.vehicleNumber)}</span> • status: ${VSTATUS[driver.verificationStatus] || ''}</p>
        ${missing.length ? `<div class="warn-box">Missing required: ${missing.map((t) => DOC_NAMES[t]).join(', ')}</div>` : ''}
+       ${documents.length ? '<label class="check small"><input type="checkbox" id="doc-reject-all"> Tick all: ask to re-upload every document</label>' : ''}
        <div class="doc-grid">${cards}</div>
        <label>Reason (shown to the driver if you reject)<textarea name="note" rows="2" placeholder="e.g. Driving licence photo is blurry, please re-upload"></textarea></label>
        <div class="actions"><button type="button" class="btn danger" id="doc-reject">✖ Reject / ask to re-upload</button></div>`,
@@ -363,18 +364,29 @@
     refresh();
   }
 
+  // "Tick all" inside the review modal
+  $('#modal-body').addEventListener('change', (e) => {
+    if (e.target.id !== 'doc-reject-all') return;
+    $$('#modal-body input[name=reject]').forEach((c) => (c.checked = e.target.checked));
+  });
+
   // Reject button inside the review modal
   $('#modal-body').addEventListener('click', async (e) => {
     if (e.target.id !== 'doc-reject') return;
     const dlg = $('#modal');
     const note = $('#modal-body textarea[name=note]').value.trim();
-    const rejectTypes = $('#modal-body input[name=reject]:checked').map((c) => c.value);
+    let rejectTypes = $$('#modal-body input[name=reject]:checked').map((c) => c.value);
     if (!note) return toast('Write a reason so the driver knows what to fix', true);
+    if (!rejectTypes.length) {
+      const all = $$('#modal-body input[name=reject]').map((c) => c.value);
+      if (!confirm('No document is ticked. Ask the driver to re-upload ALL documents?')) return;
+      rejectTypes = all;
+    }
     const id = dlg.dataset.driverId;
     try {
       await api('POST', `/api/admin/drivers/${id}/reject`, { note, rejectTypes });
       dlg.close('rejected');
-      toast('Driver asked to fix documents');
+      toast(rejectTypes.length ? `Driver asked to re-upload ${rejectTypes.length} document(s)` : 'Driver asked to fix documents');
       refresh();
     } catch (err) {
       toast(err.message, true);

@@ -320,6 +320,19 @@ router.get('/drivers', async (req, res) => {
   res.json({ items });
 });
 
+const notifyApproved = (d) =>
+  notifyUser(d, {
+    type: 'DOCS_APPROVED',
+    en: ['✅ Documents approved', 'You can go online now and start getting rides.'],
+    bn: ['✅ ডকুমেন্ট অনুমোদিত', 'এখন অনলাইন হয়ে রাইড নিতে পারবেন।'],
+  });
+const notifyRejected = (d, note) =>
+  notifyUser(d, {
+    type: 'DOCS_REJECTED',
+    en: ['⚠️ Please re-upload your documents', note || 'Some documents need to be fixed.'],
+    bn: ['⚠️ ডকুমেন্ট আবার আপলোড করুন', note || 'কিছু ডকুমেন্ট ঠিক করতে হবে।'],
+  });
+
 /** PATCH /api/admin/drivers/:id/verify  { isVerified, note? } — approve, or revoke approval. */
 router.patch('/drivers/:id/verify', async (req, res) => {
   const approve = truthy(req.body?.isVerified ?? true);
@@ -328,6 +341,8 @@ router.patch('/drivers/:id/verify', async (req, res) => {
     : await verification.rejectDriver(req.params.id, String(req.body?.note || 'Approval revoked by admin'));
   if (!d) throw new HttpError(404, 'Driver not found');
   getIO()?.in(`user:${d._id}`).emit('verification_changed', { status: d.verificationStatus, note: d.verificationNote });
+  if (approve && !d.partTime) notifyApproved(d); // part-timers get their own message (verification.approveDriver)
+  if (!approve) notifyRejected(d, d.verificationNote);
   res.json({ item: d.toPublic() });
 });
 
@@ -355,6 +370,7 @@ router.post('/drivers/:id/reject', async (req, res) => {
   const d = await verification.rejectDriver(req.params.id, note, types);
   if (!d) throw new HttpError(404, 'Driver not found');
   getIO()?.in(`user:${d._id}`).emit('verification_changed', { status: 'REJECTED', note });
+  notifyRejected(d, note);
   res.json({ item: d.toPublic() });
 });
 

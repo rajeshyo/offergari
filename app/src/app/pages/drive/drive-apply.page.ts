@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { SocketService } from '../../core/socket.service';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonContent, IonHeader, IonIcon, IonSpinner, IonToolbar } from '@ionic/angular/standalone';
@@ -140,7 +142,9 @@ const TWO_WHEELERS: VehicleType[] = ['E_BIKE', 'BIKE'];
     `,
   ],
 })
-export class DriveApplyPage implements OnInit {
+export class DriveApplyPage implements OnInit, OnDestroy {
+  private socket = inject(SocketService);
+  private sub?: Subscription;
   private api = inject(ApiService);
   private dual = inject(DualModeService);
   private router = inject(Router);
@@ -173,6 +177,12 @@ export class DriveApplyPage implements OnInit {
 
   ngOnInit() {
     void this.load();
+    // Admin approved / asked to re-upload: show it right away.
+    this.sub = this.socket.on('verification_changed').subscribe(() => void this.load());
+  }
+
+  ngOnDestroy() {
+    this.sub?.unsubscribe();
   }
 
   async load() {
