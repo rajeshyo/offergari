@@ -45,7 +45,7 @@ const REFRESH_MS = 2 * 60 * 1000;
   styles: [
     `
       :host { display: block; }
-      .ads { position: relative; border-radius: 16px; overflow: hidden; background: #1f2937; aspect-ratio: 3 / 1; }
+      .ads { position: relative; border-radius: 16px; overflow: hidden; background: #1f2937; aspect-ratio: 4 / 1; }
       .track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
       .track::-webkit-scrollbar { display: none; }
       .slide { flex: 0 0 100%; height: 100%; scroll-snap-align: start; padding: 0; background: none; border: 0; }

@@ -277,7 +277,7 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
         style: MAP_STYLE,
         center: [at.lng, at.lat],
         zoom: this.outstation && !this.start ? 8 : this.start || this.location.lastKnown ? 17 : 12,
-        attributionControl: { compact: false },
+        attributionControl: { compact: true },
         pitchWithRotate: false,
         dragRotate: false,
       });
@@ -285,6 +285,7 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
       this.map = map;
       map.on('load', () => {
         clearTimeout(failTimer);
+        el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // map credit starts folded (tap ⓘ)
         this.mapReady.set(true);
         map.resize();
         if (!this.spot()) this.onCenter();

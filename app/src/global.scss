@@ -108,3 +108,10 @@ html.og-lite og-splash .features li { opacity: 1; }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { margin: 0; padding: 0 5px; background: rgba(15, 23, 42, 0.7); border-radius: 6px 0 0 0; }
 .maplibregl-ctrl-attrib-inner { font-size: 9px; line-height: 14px; color: #cbd5e1; }
 .maplibregl-ctrl-attrib-inner a { color: #cbd5e1; }
+
+/* Optional strips/cards that are currently showing nothing: no empty gap in the page layout */
+og-alert-setup:empty, og-web-push-strip:empty, og-app-download:empty, og-ad-banners:empty { display: none; }
+
+/* Map credit (required by the OpenStreetMap licence): small (i) button, opens on tap */
+.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 20px; margin: 0 4px 4px 0 !important; background: rgba(255, 255, 255, 0.55) !important; }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner { display: none; }

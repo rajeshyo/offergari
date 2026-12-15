@@ -63,9 +63,12 @@ export class MiniMapComponent implements AfterViewInit, OnChanges, OnDestroy {
         center: [at.lng, at.lat],
         zoom: 15,
         interactive: false,
-        attributionControl: { compact: false },
+        attributionControl: { compact: true },
       });
-      this.map.on('load', () => this.draw());
+      this.map.on('load', () => {
+        this.el()?.nativeElement.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // map credit starts folded (tap ⓘ)
+        this.draw();
+      });
     } catch {
       this.failed.set(true);
     }
