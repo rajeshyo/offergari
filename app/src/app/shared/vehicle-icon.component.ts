@@ -63,16 +63,18 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
       <g class="body">
         @if (kind() === 'toto' || kind() === 'share') {
             <!-- Kolkata toto (e-rickshaw) -->
-            <path d="M16 20q0-4 4-4h78q4 0 4 4v6H16z" [attr.fill]="roofColor()" />
-            <rect x="20" y="26" width="3.5" height="22" [attr.fill]="roofColor()" />
-            <rect x="68" y="26" width="3" height="22" [attr.fill]="roofColor()" />
-            <path d="M92 26h8l8 22h-6z" [attr.fill]="'url(#' + uid + 'glass)'" opacity=".9" />
-            <path d="M12 62V52q0-5 5-5h88q5 0 5 5v10q0 3-3 3H15q-3 0-3-3z" [attr.fill]="bodyColor()" />
-            <path d="M12 52q0-5 5-5h88q5 0 5 5v2H12z" [attr.fill]="'url(#' + uid + 'shine)'" />
-            <rect x="26" y="34" width="38" height="13" rx="3" fill="#7c2d12" />
-            <path d="M74 47h16l-2-10h-10z" fill="#111827" opacity=".7" />
-            <circle cx="108" cy="54" r="3" fill="#fff7cd" class="lamp" />
-            <rect x="11" y="52" width="3" height="5" rx="1" fill="#ef4444" />
+            <path d="M12 18q0-4 4-4h80q5 0 6 4l1 4H12z" [attr.fill]="roofColor()" />
+            <rect x="15" y="22" width="3" height="28" fill="#9ca3af" />
+            <rect x="62" y="22" width="2.6" height="28" fill="#9ca3af" />
+            <path d="M92 22h9l9 26h-6z" [attr.fill]="'url(#' + uid + 'glass)'" opacity=".9" />
+            <path d="M12 64V52q0-4 4-4h74l8-1q8 0 11 7l2 6q0 4-4 4H15q-3 0-3-2z" [attr.fill]="bodyColor()" />
+            <path d="M12 52q0-4 4-4h74l8-1q8 0 11 7l-97 1z" [attr.fill]="'url(#' + uid + 'shine)'" />
+            <path d="M18 48h44v-6q0-3-3-3H21q-3 0-3 3z" fill="#7c2d12" />
+            <path d="M18 54h44" stroke="#fff" stroke-opacity=".35" stroke-width="1.4" />
+            <path d="M76 47h14l-2-9h-9z" fill="#111827" opacity=".75" />
+            <path d="M86 34l8-2" stroke="#111827" stroke-width="3" stroke-linecap="round" />
+            <circle cx="109" cy="55" r="3" fill="#fff7cd" class="lamp" />
+            <rect x="10" y="52" width="3" height="6" rx="1" fill="#ef4444" />
         }
         @switch (kind()) {
           @case ('bike') {
@@ -95,15 +97,24 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
             <path d="M50 14h13v4H50z" fill="#111827" opacity=".75" />
           }
           @case ('ebike') {
-            <!-- electric scooter -->
-            <path d="M18 60q0-18 22-18l18 2q4 8 0 16z" fill="#0d9488" />
-            <path d="M18 60q0-18 22-18l18 2 1 3-20-1q-16 0-19 12z" [attr.fill]="'url(#' + uid + 'shine)'" />
-            <rect x="52" y="56" width="32" height="6" rx="3" fill="#0f766e" />
-            <path d="M26 40h26q3-5-2-6H30q-6 1-4 6z" fill="#111827" />
-            <path d="M80 62l8-36h6l-8 36z" fill="#14b8a6" />
-            <path d="M84 22l14-3" stroke="#111827" stroke-width="3.5" stroke-linecap="round" />
-            <circle cx="95" cy="30" r="3.6" fill="#fde68a" class="lamp" />
-            <path class="bolt" d="M40 44l-6 9h5l-3 7 8-10h-5l3-6z" fill="#facc15" />
+            <!-- electric scooter with rider -->
+            <path d="M14 63q-3-17 12-21h26l5 21z" fill="#0d9488" />
+            <path d="M14 63q-3-17 12-21h26l1 3H27q-10 2-12 12z" [attr.fill]="'url(#' + uid + 'shine)'" />
+            <path d="M48 60h26l4-4h-30z" fill="#115e59" />
+            <path d="M74 60l6-22q2-6 8-8l3 3q-5 3-6 8l-4 19z" fill="#14b8a6" />
+            <path d="M22 42h30q2-5-3-6H26q-6 1-4 6z" fill="#111827" />
+            <path d="M84 27l10-4" stroke="#111827" stroke-width="3.5" stroke-linecap="round" />
+            <circle cx="93" cy="33" r="3.4" fill="#fde68a" class="lamp" />
+            <rect x="15" y="50" width="4" height="5" rx="1" fill="#ef4444" />
+            <rect x="26" y="52" width="16" height="7" rx="2" fill="#16a34a" />
+            <text x="34" y="57.6" text-anchor="middle" font-size="5.4" font-weight="900" fill="#fff" font-family="Arial">EV</text>
+            <path class="bolt" d="M64 49l-4 6h3l-2 5 6-7h-3l2-4z" fill="#facc15" />
+            <!-- rider -->
+            <path d="M40 40l6-16 10 2-3 14z" fill="#0f766e" />
+            <path d="M54 26l14 4 16-5" fill="none" stroke="#0f766e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M42 42l14 2 6 12" fill="none" stroke="#1f2937" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="50" cy="16" r="7.5" fill="#22c55e" />
+            <path d="M45 15h11v4H45z" fill="#111827" opacity=".75" />
           }
           @case ('cab') {
             <!-- Kolkata yellow taxi -->
@@ -155,25 +166,49 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
             <circle cx="109" cy="46" r="3.4" fill="#fff7cd" class="lamp" />
             <rect x="6" y="42" width="4" height="6" rx="1" fill="#ef4444" />
           }
-          @case ('share') {
-            <!-- shared riders -->
+          @case ('toto') {
+            <rect x="34" y="5" width="34" height="9" rx="2" fill="#facc15" />
+            <text x="51" y="11.8" text-anchor="middle" font-size="6" font-weight="900" fill="#14532d" font-family="Arial">RESERVE</text>
+            <!-- family on the bench -->
             <g class="riders">
-              <circle cx="34" cy="31" r="4.2" fill="#fbbf24" /><rect x="30" y="35" width="8.5" height="9" rx="3" fill="#f43f5e" />
-              <circle cx="46" cy="31" r="4.2" fill="#fde68a" /><rect x="42" y="35" width="8.5" height="9" rx="3" fill="#22c55e" />
-              <circle cx="58" cy="31" r="4.2" fill="#fbbf24" /><rect x="54" y="35" width="8.5" height="9" rx="3" fill="#a855f7" />
+              <circle cx="27" cy="32" r="4.4" fill="#fbbf24" /><rect x="22.5" y="36" width="9" height="6" rx="2.5" fill="#f97316" />
+              <circle cx="40" cy="33" r="3.6" fill="#fde68a" /><rect x="36.5" y="36.5" width="7" height="5.5" rx="2.5" fill="#ec4899" />
+              <circle cx="52" cy="32" r="4.4" fill="#fbbf24" /><rect x="47.5" y="36" width="9" height="6" rx="2.5" fill="#3b82f6" />
+            </g>
+            <!-- key = whole toto is yours -->
+            <g transform="translate(70 54)"><circle r="3.4" fill="none" stroke="#facc15" stroke-width="1.8" /><path d="M3 0h8M8 0v3M10.5 0v2.5" stroke="#facc15" stroke-width="1.8" stroke-linecap="round" /></g>
+          }
+          @case ('share') {
+            <rect x="38" y="5" width="26" height="9" rx="2" fill="#facc15" />
+            <text x="51" y="11.8" text-anchor="middle" font-size="6" font-weight="900" fill="#1e3a8a" font-family="Arial">SHARE</text>
+            <!-- strangers sharing seats -->
+            <g class="riders">
+              <circle cx="25" cy="32" r="4" fill="#fbbf24" /><rect x="21" y="35.5" width="8" height="6.5" rx="2.5" fill="#f43f5e" />
+              <circle cx="35.5" cy="32" r="4" fill="#fde68a" /><rect x="31.5" y="35.5" width="8" height="6.5" rx="2.5" fill="#22c55e" />
+              <circle cx="46" cy="32" r="4" fill="#fbbf24" /><rect x="42" y="35.5" width="8" height="6.5" rx="2.5" fill="#a855f7" />
+              <circle cx="56.5" cy="32" r="4" fill="#d6a06b" /><rect x="52.5" y="35.5" width="8" height="6.5" rx="2.5" fill="#f59e0b" />
+            </g>
+            <g fill="#fff" opacity=".9">
+              <rect x="22" y="56" width="6" height="4" rx="1" /><rect x="31" y="56" width="6" height="4" rx="1" />
+              <rect x="40" y="56" width="6" height="4" rx="1" /><rect x="49" y="56" width="6" height="4" rx="1" />
             </g>
           }
           @case ('auto') {
-            <!-- Kolkata auto rickshaw (green & yellow) -->
-            <path d="M20 40l2-12q3-13 22-13h36q12 0 16 12l3 13z" fill="#15803d" />
-            <path d="M20 40l2-12q3-13 22-13h36q12 0 16 12l1 3H21z" [attr.fill]="'url(#' + uid + 'shine)'" />
-            <path d="M16 64V46q0-6 8-6h76q6 0 9 8l3 10q1 6-5 6z" fill="#facc15" />
-            <path d="M28 41h46v15H28z" fill="#1f2937" opacity=".75" />
-            <path d="M36 44h22v8H36z" fill="#78350f" />
-            <path d="M86 18l9 12-6 10h-4z" [attr.fill]="'url(#' + uid + 'glass)'" />
-            <rect x="16" y="57" width="96" height="2.5" fill="#15803d" />
-            <circle cx="108" cy="49" r="3.2" fill="#fff7cd" class="lamp" />
-            <rect x="15" y="46" width="4" height="5" rx="1" fill="#ef4444" />
+            <!-- Kolkata auto rickshaw: green canopy with open side, yellow body, small single front wheel -->
+            <path d="M16 48V28q0-18 26-18h38q15 0 20 13l3 7h-9l-3-4H25v22z" fill="#15803d" />
+            <path d="M18 26q2-14 24-14h38q12 0 17 9z" fill="#fff" opacity=".14" />
+            <path d="M25 26h66l3 4v18H25z" fill="#1f2937" />
+            <path d="M94 30h9l6 18h-11z" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <path d="M30 44h24v-6q0-3-3-3H33q-3 0-3 3z" fill="#7c2d12" />
+            <circle cx="74" cy="33" r="4.4" fill="#fbbf24" />
+            <path d="M70 37h8l2 9H68z" fill="#0ea5e9" />
+            <path d="M78 40l11-3" stroke="#111827" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M14 64V52q0-4 4-4h82q6 0 9 5l3 7q1 4-3 4h-6l-6-6H42l-4 6z" fill="#facc15" />
+            <path d="M14 52q0-4 4-4h82q6 0 9 5l-95 1z" [attr.fill]="'url(#' + uid + 'shine)'" />
+            <path d="M14 56h40" stroke="#15803d" stroke-width="3.5" />
+            <path d="M100 48q6 0 8 6" stroke="#15803d" stroke-width="3" fill="none" />
+            <circle cx="110" cy="55" r="3" fill="#fff7cd" class="lamp" />
+            <rect x="12" y="51" width="4" height="5" rx="1" fill="#ef4444" />
           }
         }
       </g>
@@ -186,7 +221,19 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
         }
         @case ('ebike') {
           <g class="wheel" style="transform-origin: 30px 66px"><circle cx="30" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M30 59v14M23 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
-          <g class="wheel" style="transform-origin: 88px 66px"><circle cx="88" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M88 59v14M81 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+          <g class="wheel" style="transform-origin: 86px 66px"><circle cx="86" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M86 59v14M79 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+        }
+        @case ('toto') {
+          <g class="wheel" style="transform-origin: 30px 66px"><circle cx="30" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M30 59v14M23 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+          <g class="wheel" style="transform-origin: 96px 66px"><circle cx="96" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M96 59v14M89 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+        }
+        @case ('share') {
+          <g class="wheel" style="transform-origin: 30px 66px"><circle cx="30" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M30 59v14M23 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+          <g class="wheel" style="transform-origin: 96px 66px"><circle cx="96" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M96 59v14M89 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+        }
+        @case ('auto') {
+          <g class="wheel" style="transform-origin: 34px 66px"><circle cx="34" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M34 59v14M27 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
+          <g class="wheel" style="transform-origin: 100px 68px"><circle cx="100" cy="68" r="8" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M100 63v10M95 68h10" stroke="#6b7280" stroke-width="1.6" /></g>
         }
         @default {
           <g class="wheel" style="transform-origin: 32px 66px"><circle cx="32" cy="66" r="10" [attr.fill]="'url(#' + uid + 'tyre)'" /><path d="M32 59v14M25 66h14" stroke="#6b7280" stroke-width="1.6" /></g>
