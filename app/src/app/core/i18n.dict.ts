@@ -42,8 +42,8 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   'login.errUpi': { en: 'Enter a valid UPI ID, e.g. 98xxxxxxxx@ybl', bn: 'সঠিক UPI আইডি দিন, যেমন 98xxxxxxxx@ybl' },
   'login.welcomeDriver': { en: 'Welcome to OfferGari! 🎉', bn: 'OfferGari-তে স্বাগতম! 🎉' },
   'login.trialInfo': {
-    en: 'You get a 30-day FREE pass. Our team will verify your documents shortly, after which you can go online.',
-    bn: 'আপনি ৩০ দিনের ফ্রি পাস পেয়েছেন। আমাদের টিম শীঘ্রই আপনার তথ্য যাচাই করবে, তারপর আপনি অনলাইন হতে পারবেন।',
+    en: 'You get a {days}-day FREE pass. Our team will verify your documents shortly, after which you can go online.',
+    bn: 'আপনি {days} দিনের ফ্রি পাস পেয়েছেন। আমাদের টিম শীঘ্রই আপনার তথ্য যাচাই করবে, তারপর আপনি অনলাইন হতে পারবেন।',
   },
 
   // ---- menu ----

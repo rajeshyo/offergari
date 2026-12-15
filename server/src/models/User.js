@@ -50,7 +50,7 @@ const userSchema = new mongoose.Schema(
     currentLng: Number,
     locationUpdatedAt: Date,
     assignedRouteId: { type: mongoose.Schema.Types.ObjectId, ref: 'Route', default: null },
-    passExpiryDate: Date, // 30-day free trial on signup, extended by paid passes
+    passExpiryDate: Date, // free trial on signup (FREE_TRIAL_DAYS, default 15), extended by paid passes
   },
   { timestamps: true }
 );

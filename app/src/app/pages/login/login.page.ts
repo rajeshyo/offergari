@@ -7,6 +7,7 @@ import { addIcons } from 'ionicons';
 import { carOutline, eyeOffOutline, eyeOutline, personOutline } from 'ionicons/icons';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { SessionStore } from '../../core/session.store';
 import { I18nService, TranslatePipe } from '../../core/i18n.service';
 import { VehicleType } from '../../core/models';
 import { UiService } from '../../core/ui.service';
@@ -26,6 +27,7 @@ type Role = 'RIDER' | 'DRIVER';
 })
 export class LoginPage {
   private auth = inject(AuthService);
+  private session = inject(SessionStore);
   private api = inject(ApiService);
   private router = inject(Router);
   private ui = inject(UiService);
@@ -110,7 +112,12 @@ export class LoginPage {
             ? { vehicleType: this.vehicleType!, vehicleNumber: this.vehicleNumber.trim(), upiId: this.upiId.trim() }
             : {}),
         });
-        if (this.role() === 'DRIVER') await this.ui.info(this.i18n.t('login.welcomeDriver'), this.i18n.t('login.trialInfo'));
+        if (this.role() === 'DRIVER') {
+          // Days from the pass the server actually gave (FREE_TRIAL_DAYS on the server)
+          const exp = this.session.user()?.passExpiryDate;
+          const days = exp ? Math.max(1, Math.round((new Date(exp).getTime() - Date.now()) / 86400000)) : 15;
+          await this.ui.info(this.i18n.t('login.welcomeDriver'), this.i18n.t('login.trialInfo', { days }));
+        }
       }
       await this.router.navigateByUrl(this.auth.homeUrl(), { replaceUrl: true });
     } catch (e) {

@@ -87,7 +87,8 @@ test('full bidding -> PIN -> complete flow, plus late-cancel penalty', async (t)
   const d1 = await regDriver('9830000002');
   const d2 = await regDriver('9830000003');
   assert.strictEqual(d1.status, 201, JSON.stringify(d1.body));
-  assert.ok(new Date(d1.body.user.passExpiryDate) > new Date(Date.now() + 29 * 86400000), '30-day trial');
+  const trialDays = (new Date(d1.body.user.passExpiryDate) - Date.now()) / 86400000;
+  assert.ok(trialDays > 14.9 && trialDays <= 15, '15-day trial, got ' + trialDays);
 
   const login = await api('POST', '/api/auth/login', { phone: '9830000002', password: 'secret1', role: 'RIDER' });
   assert.strictEqual(login.status, 409, 'role mismatch is rejected');
