@@ -17,7 +17,9 @@ const RATE_CARD = Object.freeze({
   TOTO_SHARING: { base: 10, perKm: 4, min: 15, capacity: '1 seat (shared)' },
   TOTO_PERSONAL: { base: 25, perKm: 9, min: 35, capacity: '4 riders' },
   AUTO: { base: 25, perKm: 11, min: 35, capacity: '3 riders' },
-  CAB: { base: 50, perKm: 14, min: 80, capacity: '4 riders' },
+  CAB: { base: 50, perKm: 14, min: 80, capacity: '4 riders (non-AC)' }, // shown as 'Cab Non AC'
+  CAB_AC: { base: 60, perKm: 16, min: 100, capacity: '4 riders (AC)' },
+  CAB_XL: { base: 80, perKm: 20, min: 130, capacity: '6 riders (AC)' },
   TOTO_GOODS: { base: 35, perKm: 11, min: 45, capacity: 'up to 300 kg' },
   MARUTI_FULL: { base: 50, perKm: 13, min: 60, capacity: 'up to 500 kg' },
   MOTORVAN_FULL: { base: 60, perKm: 15, min: 75, capacity: 'up to 800 kg' },

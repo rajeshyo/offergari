@@ -20,6 +20,8 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   'alertSetup.notifications': { en: 'Allow notifications', bn: 'নোটিফিকেশন চালু করুন' },
   'alertSetup.fullScreen': { en: 'Allow full-screen alerts', bn: 'ফুল-স্ক্রিন অ্যালার্ট চালু করুন' },
   'alertSetup.battery': { en: 'Allow running in background', bn: 'ব্যাকগ্রাউন্ডে চলার অনুমতি দিন' },
+  'alertSetup.bgHint': { en: 'Allow background for ride alerts when the app is closed', bn: 'অ্যাপ বন্ধ থাকলেও রাইড অ্যালার্টের জন্য ব্যাকগ্রাউন্ড চালু করুন' },
+  'alertSetup.allow': { en: 'Allow', bn: 'চালু করুন' },
   'alertSetup.lockScreen': {
     en: 'Phone settings: turn on "Show on lock screen" & "Autostart"',
     bn: 'ফোন সেটিংস: "লক স্ক্রিনে দেখান" ও "অটোস্টার্ট" চালু করুন',

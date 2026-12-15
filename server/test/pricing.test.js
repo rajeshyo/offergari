@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { haversineKm } = require('../src/utils/geo');
-const { calculateFare, isNightSurge, istHour, minAllowedOffer, roadDistanceKm } = require('../src/utils/pricing');
+const { calculateFare, isNightSurge, istHour, minAllowedOffer, roadDistanceKm, estimateAll } = require('../src/utils/pricing');
 const { parseCsv } = require('../src/utils/csv');
 
 // 10:00 IST = 04:30 UTC (day), 20:00 IST = 14:30 UTC (night)
@@ -62,6 +62,16 @@ test('E_BIKE and CAB are priced', () => {
   assert.strictEqual(calculateFare('CAB', 5, DAY).recommendedFare, 120); // 50 + 70
   assert.strictEqual(calculateFare('CAB', 1, DAY).recommendedFare, 80); // minimum
   assert.strictEqual(calculateFare('CAB', 5, NIGHT).recommendedFare, 145); // 120 * 1.2 = 144 -> 145
+});
+
+test('Cab AC and Cab XL are priced above Cab Non AC', () => {
+  assert.strictEqual(calculateFare('CAB_AC', 5, DAY).recommendedFare, 140); // 60 + 80
+  assert.strictEqual(calculateFare('CAB_AC', 1, DAY).recommendedFare, 100); // minimum
+  assert.strictEqual(calculateFare('CAB_XL', 5, DAY).recommendedFare, 180); // 80 + 100
+  assert.strictEqual(calculateFare('CAB_XL', 1, DAY).recommendedFare, 130); // minimum
+  const all = estimateAll({ lat: 22.5798, lng: 88.4638 }, { lat: 22.6207, lng: 88.4539 }, DAY);
+  const fare = (t) => all.find((e) => e.vehicleType === t).recommendedFare;
+  assert.ok(fare('CAB') < fare('CAB_AC') && fare('CAB_AC') < fare('CAB_XL'));
 });
 
 test('bid floor is 85% rounded up', () => {

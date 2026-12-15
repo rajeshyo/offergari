@@ -6,6 +6,8 @@ export type VehicleType =
   | 'TOTO_PERSONAL'
   | 'AUTO'
   | 'CAB'
+  | 'CAB_AC'
+  | 'CAB_XL'
   | 'TOTO_GOODS'
   | 'MARUTI_FULL'
   | 'MOTORVAN_FULL';

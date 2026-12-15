@@ -181,7 +181,9 @@ This build allows plain http only because `npm run android:lan` sets `OG_LAN=1`.
 | TOTO_SHARING | ₹10 | ₹4 | ₹15 |
 | TOTO_PERSONAL | ₹25 | ₹9 | ₹35 |
 | AUTO | ₹25 | ₹11 | ₹35 |
-| CAB | ₹50 | ₹14 | ₹80 |
+| CAB (Non AC) | ₹50 | ₹14 | ₹80 |
+| CAB_AC | ₹60 | ₹16 | ₹100 |
+| CAB_XL (6 seats, AC) | ₹80 | ₹20 | ₹130 |
 | TOTO_GOODS | ₹35 | ₹11 | ₹45 |
 | MARUTI_FULL | ₹50 | ₹13 | ₹60 |
 | MOTORVAN_FULL | ₹60 | ₹15 | ₹75 |

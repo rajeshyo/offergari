@@ -32,7 +32,6 @@ import {
   ellipse,
   locateOutline,
   logOutOutline,
-  logoWhatsapp,
   menuOutline,
   moonOutline,
   removeOutline,
@@ -51,7 +50,7 @@ import { payWithUpi } from '../../../core/upi-pay';
 import { SessionStore } from '../../../core/session.store';
 import { SocketService } from '../../../core/socket.service';
 import { UiService } from '../../../core/ui.service';
-import { metresBetween, openExternal, whatsappLink } from '../../../core/util';
+import { metresBetween } from '../../../core/util';
 import { VEHICLES } from '../../../core/vehicles';
 import { MapPickerComponent } from '../../../shared/map-picker.component';
 import { MiniMapComponent } from '../../../shared/mini-map.component';
@@ -190,7 +189,6 @@ export class RiderHomePage {
       moonOutline,
       menuOutline,
       logOutOutline,
-      logoWhatsapp,
       ellipse,
       squareOutline,
       addCircleOutline,
@@ -529,11 +527,6 @@ export class RiderHomePage {
         { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
-        {
-          text: this.i18n.t('menu.support'),
-          icon: 'logo-whatsapp',
-          handler: () => openExternal(whatsappLink(this.config.config().supportWhatsApp, 'Hi OfferGari support')),
-        },
         { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.auth.logout() },
         { text: this.i18n.t('common.close'), role: 'cancel' },
       ],

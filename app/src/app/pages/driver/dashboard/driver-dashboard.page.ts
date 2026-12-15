@@ -29,7 +29,6 @@ import {
   shieldCheckmarkOutline,
   cashOutline,
   logOutOutline,
-  logoWhatsapp,
   menuOutline,
   navigateOutline,
   personCircleOutline,
@@ -48,7 +47,6 @@ import { RideAlertService } from '../../../core/ride-alert.service';
 import { SessionStore } from '../../../core/session.store';
 import { SocketService } from '../../../core/socket.service';
 import { UiService } from '../../../core/ui.service';
-import { openExternal, whatsappLink } from '../../../core/util';
 import { vehicleMeta } from '../../../core/vehicles';
 import { LangToggleComponent } from '../../../shared/lang-toggle.component';
 import { LogoComponent } from '../../../shared/logo.component';
@@ -131,7 +129,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   constructor() {
-    addIcons({ menuOutline, logOutOutline, logoWhatsapp, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+    addIcons({ menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit() {
@@ -309,11 +307,6 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
-        {
-          text: this.i18n.t('menu.support'),
-          icon: 'logo-whatsapp',
-          handler: () => openExternal(whatsappLink(this.config.config().supportWhatsApp, 'Hi OfferGari support (Driver)')),
-        },
         { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.logout() },
         { text: this.i18n.t('common.close'), role: 'cancel' },
       ],

@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { VehicleType } from '../core/models';
 
-type Kind = 'bike' | 'ebike' | 'cab' | 'toto' | 'share' | 'auto';
+type Kind = 'bike' | 'ebike' | 'cab' | 'cabac' | 'cabxl' | 'toto' | 'share' | 'auto';
 
 const KIND: Partial<Record<VehicleType, Kind>> = {
   BIKE: 'bike',
   E_BIKE: 'ebike',
   CAB: 'cab',
+  CAB_AC: 'cabac',
+  CAB_XL: 'cabxl',
   TOTO_PERSONAL: 'toto',
   TOTO_SHARING: 'share',
   AUTO: 'auto',
@@ -117,6 +119,41 @@ const KIND: Partial<Record<VehicleType, Kind>> = {
             <rect x="6" y="58" width="8" height="5" rx="2" fill="#d1d5db" />
             <circle cx="108" cy="51" r="3.2" fill="#fff7cd" class="lamp" />
             <rect x="8" y="48" width="4" height="5" rx="1" fill="#ef4444" />
+          }
+          @case ('cabac') {
+            <!-- AC cab: white sedan, blue stripe, roof sign with snowflake -->
+            <path d="M8 66V52q0-5 6-6l16-3 11-14q2-3 6-3h30q4 0 6 3l10 14 14 3q6 1 6 7v13z" fill="#f1f5f9" />
+            <path d="M8 52q0-5 6-6l16-3 11-14q2-3 6-3h30q4 0 6 3l10 14-60 1z" [attr.fill]="'url(#' + uid + 'shine)'" />
+            <path d="M45 30h14v13H35z" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <path d="M63 30h14q2 0 3 2l8 11H63z" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <rect x="8" y="53" width="104" height="4" fill="#2563eb" />
+            <path d="M61 44v20" stroke="#94a3b8" stroke-width="1.2" />
+            <rect x="50" y="15" width="22" height="10" rx="2.5" fill="#1d4ed8" />
+            <g stroke="#fff" stroke-width="1.1" stroke-linecap="round">
+              <path d="M56 17v6M53.4 18.5l5.2 3M53.4 21.5l5.2-3" />
+            </g>
+            <text x="66" y="22.8" text-anchor="middle" font-size="6" font-weight="900" fill="#fff" font-family="Arial">AC</text>
+            <rect x="104" y="58" width="10" height="5" rx="2" fill="#cbd5e1" />
+            <rect x="6" y="58" width="8" height="5" rx="2" fill="#cbd5e1" />
+            <circle cx="108" cy="50" r="3.2" fill="#fff7cd" class="lamp" />
+            <rect x="8" y="47" width="4" height="5" rx="1" fill="#ef4444" />
+          }
+          @case ('cabxl') {
+            <!-- XL cab: tall 6-seat SUV, roof rail, three windows -->
+            <path d="M6 66V44q0-5 5-6l9-2 7-16q2-5 8-5h54q5 0 7 4l11 17 9 2q6 1 6 8v20z" fill="#1e40af" />
+            <path d="M6 44q0-5 5-6l9-2 7-16q2-5 8-5h54q5 0 7 4l11 17-101 2z" [attr.fill]="'url(#' + uid + 'shine)'" />
+            <rect x="30" y="10" width="62" height="3" rx="1.5" fill="#0f172a" />
+            <path d="M33 20h17v15H27z" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <rect x="53" y="20" width="18" height="15" rx="1" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <path d="M74 20h14q2 0 3 2l8 13H74z" [attr.fill]="'url(#' + uid + 'glass)'" />
+            <path d="M51.5 36v28M72.5 36v28" stroke="#1e3a8a" stroke-width="1.2" />
+            <rect x="6" y="50" width="106" height="2.5" fill="#facc15" />
+            <rect x="34" y="40" width="14" height="8" rx="2" fill="#facc15" />
+            <text x="41" y="46.3" text-anchor="middle" font-size="6" font-weight="900" fill="#1e3a8a" font-family="Arial">XL</text>
+            <rect x="104" y="58" width="10" height="5" rx="2" fill="#94a3b8" />
+            <rect x="4" y="58" width="8" height="5" rx="2" fill="#94a3b8" />
+            <circle cx="109" cy="46" r="3.4" fill="#fff7cd" class="lamp" />
+            <rect x="6" y="42" width="4" height="6" rx="1" fill="#ef4444" />
           }
           @case ('share') {
             <!-- shared riders -->
