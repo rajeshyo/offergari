@@ -19,7 +19,8 @@ module.exports = {
   driverAlertSec: num(process.env.DRIVER_ALERT_SECONDS, 25),
   lateCancelMinutes: num(process.env.LATE_CANCEL_MINUTES, 5),
   lateCancelPenalty: num(process.env.LATE_CANCEL_PENALTY, 30),
-  freeTrialDays: num(process.env.FREE_TRIAL_DAYS, 15),
+  // Free trial for new drivers: 15 days at most (a higher FREE_TRIAL_DAYS on the host is ignored).
+  freeTrialDays: Math.min(num(process.env.FREE_TRIAL_DAYS, 15), 15),
 
   companyUpiId: process.env.COMPANY_UPI_ID || 'offergadi@upi',
   companyUpiName: process.env.COMPANY_UPI_NAME || 'OfferGari',

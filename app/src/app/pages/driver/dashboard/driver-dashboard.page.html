@@ -116,19 +116,17 @@
         </div>
       </div>
 
-      <!-- Vehicle -->
-      <div class="vehicle">
-        <og-vehicle-icon [type]="d.user.vehicleType" [size]="76" [moving]="presence.online()"></og-vehicle-icon>
-        <div>
-          <b>{{ i18n.vehicle(d.user.vehicleType) }}</b>
-          <span class="plate">{{ d.user.vehicleNumber }}</span>
-        </div>
-        <div class="upi muted">UPI: {{ d.user.upiId }}</div>
-      </div>
-
-      <!-- On my way: only rides / parcels towards where I am going -->
+      <!-- My vehicle + On my way (only rides / parcels towards where I am going) -->
       @if (!isToto()) {
         <div class="card way" [class.set]="!!heading()" data-test="on-my-way">
+          <div class="veh-row" data-test="veh-row">
+            <og-vehicle-icon [type]="d.user.vehicleType" [size]="52" [moving]="presence.online()"></og-vehicle-icon>
+            <div class="veh-info">
+              <b>{{ i18n.vehicle(d.user.vehicleType) }}</b>
+              <span class="plate">{{ d.user.vehicleNumber }}</span>
+            </div>
+            <small class="upi muted">UPI: {{ d.user.upiId }}</small>
+          </div>
           <div class="card-title">{{ 'way.title' | t }}</div>
           @if (heading(); as h) {
             <b class="way-to">📍 {{ 'way.to' | t: { name: h.name } }}</b>
@@ -147,6 +145,14 @@
       <!-- Toto sharing route -->
       @if (isToto()) {
         <div class="card">
+          <div class="veh-row" data-test="veh-row">
+            <og-vehicle-icon [type]="d.user.vehicleType" [size]="52" [moving]="presence.online()"></og-vehicle-icon>
+            <div class="veh-info">
+              <b>{{ i18n.vehicle(d.user.vehicleType) }}</b>
+              <span class="plate">{{ d.user.vehicleNumber }}</span>
+            </div>
+            <small class="upi muted">UPI: {{ d.user.upiId }}</small>
+          </div>
           <div class="card-title"><ion-icon name="navigate-outline"></ion-icon> {{ 'dash.myRoute' | t }}</div>
           <ion-select
             interface="action-sheet"

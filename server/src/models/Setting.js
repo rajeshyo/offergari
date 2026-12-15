@@ -14,6 +14,7 @@ const settingSchema = new mongoose.Schema(
     bannerSeed: { type: String, default: '' }, // version of the bundled demo banners already added (key "banner-seed")
     pricing: { type: mongoose.Schema.Types.Mixed }, // admin prices (key "pricing"), see services/pricingConfig.js
     webPush: { type: mongoose.Schema.Types.Mixed }, // generated VAPID keys (key "web-push"), see services/webPush.js
+    trialCap: { type: String, default: '' }, // one-time 15-day free-trial cut done (key "trial-cap-15")
   },
   { timestamps: true }
 );

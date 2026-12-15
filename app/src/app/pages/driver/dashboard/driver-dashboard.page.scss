@@ -27,13 +27,6 @@ button.stat.link:active { transform: scale(0.97); }
   small { display: block; color: var(--og-muted); font-size: 11px; font-weight: 700; }
   b { font-size: 24px; font-weight: 900; color: var(--og-yellow); display: inline-flex; align-items: center; gap: 2px; }
 }
-.vehicle {
-  display: flex; align-items: center; gap: 12px; background: var(--og-surface); border: 1px solid var(--og-border); border-radius: 16px; padding: 12px; flex-wrap: wrap;
-  .emoji { font-size: 32px; }
-  div { display: flex; flex-direction: column; gap: 4px; }
-  .plate { background: #fff; color: var(--og-charcoal); font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 13px; letter-spacing: 1px; align-self: flex-start; }
-  .upi { margin-left: auto; font-size: 12px; }
-}
 .card { background: var(--og-surface); border: 1px solid var(--og-border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .card-title { font-weight: 800; display: flex; align-items: center; gap: 6px; }
 ion-select { --placeholder-color: var(--og-muted); background: var(--og-bg); border-radius: 12px; padding: 0 12px; }
@@ -71,3 +64,11 @@ ion-select { --placeholder-color: var(--og-muted); background: var(--og-bg); bor
 .way-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .way-btn { background: #374151; color: #fff; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
 .way-btn.main { background: #0ea5e9; align-self: flex-start; }
+
+/* My vehicle row (top of the On my way / route card) */
+.veh-row { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--og-border); }
+.veh-row og-vehicle-icon { flex: none; }
+.veh-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.veh-info b { font-size: 14px; }
+.veh-row .plate { background: #fff; color: var(--og-charcoal); font-weight: 900; padding: 1px 7px; border-radius: 6px; font-size: 12px; letter-spacing: 1px; align-self: flex-start; }
+.veh-row .upi { margin-left: auto; font-size: 11.5px; text-align: right; word-break: break-all; max-width: 45%; }

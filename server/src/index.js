@@ -15,6 +15,8 @@ async function start() {
   initFirebase();
   // Admin-edited pass prices / fares (falls back to the built-in chart).
   await require('./services/pricingConfig').load();
+  // One-time: free trials longer than 15 days from today are cut to 15 days (paid passes untouched).
+  await require('./services/trialCap').capFreeTrialsOnce().catch((e) => console.warn('[trial] cap', e.message));
   // Add bundled landmark lists (only when they changed; never overwrites admin edits).
   require('./services/landmarkImport').importBundled().catch((e) => console.warn('[landmarks] import', e.message));
   // Add the bundled OfferGari demo banners once (an admin can edit or delete them afterwards).
