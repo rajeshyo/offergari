@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { downloadOutline, logoAndroid } from 'ionicons/icons';
+import { downloadOutline, logoAndroid, refreshOutline } from 'ionicons/icons';
 import { AppUpdateService, apkDownloadUrl } from '../core/app-update.service';
 import { TranslatePipe } from '../core/i18n.service';
 
@@ -15,6 +15,16 @@ import { TranslatePipe } from '../core/i18n.service';
   standalone: true,
   imports: [IonIcon, TranslatePipe],
   template: `
+    @if (updates.updateAvailable()) {
+      <button type="button" class="dl upd" (click)="updates.install(rel())" data-test="update-card">
+        <span class="bot"><ion-icon name="refresh-outline"></ion-icon></span>
+        <span class="txt">
+          <b>{{ 'update.title' | t }}</b>
+          <small>{{ 'update.cardSub' | t: { v: rel()!.versionName } }}</small>
+        </span>
+        <span class="go">{{ 'update.now' | t }}</span>
+      </button>
+    }
     @if (show()) {
       <a class="dl" [href]="url" download rel="noopener">
         <span class="bot"><ion-icon name="logo-android"></ion-icon></span>
@@ -41,11 +51,19 @@ import { TranslatePipe } from '../core/i18n.service';
       .txt b { font-size: 15px; }
       .txt small { font-size: 12px; color: #a7f3d0; }
       .arrow { font-size: 22px; color: #3ddc84; }
+      button.dl { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+      .dl.upd { background: linear-gradient(135deg, #7c2d12, #9a3412); border-color: #fb923c88; color: #fff7ed;
+        animation: updPulse 2s ease-in-out infinite; }
+      .dl.upd .bot { background: #fb923c; }
+      .dl.upd .bot ion-icon { color: #431407; }
+      .dl.upd .txt small { color: #fed7aa; }
+      .go { flex: none; background: #facc15; color: #111827; font-weight: 800; font-size: 13px; border-radius: 10px; padding: 7px 10px; }
+      @keyframes updPulse { 0%, 100% { box-shadow: 0 6px 18px #0006; } 50% { box-shadow: 0 0 0 3px #fb923c55, 0 6px 18px #0006; } }
     `,
   ],
 })
 export class AppDownloadComponent {
-  private updates = inject(AppUpdateService);
+  readonly updates = inject(AppUpdateService);
   readonly url = apkDownloadUrl();
   readonly rel = this.updates.latest;
   readonly show = computed(() => !Capacitor.isNativePlatform() && !!this.rel());
@@ -55,7 +73,7 @@ export class AppDownloadComponent {
   });
 
   constructor() {
-    addIcons({ logoAndroid, downloadOutline });
+    addIcons({ logoAndroid, downloadOutline, refreshOutline });
     if (!Capacitor.isNativePlatform() && !this.rel()) void this.updates.fetchLatest();
   }
 }

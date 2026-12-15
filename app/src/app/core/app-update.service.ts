@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
@@ -41,7 +41,16 @@ export class AppUpdateService {
 
   /** Newest release on the server (null = none uploaded / not loaded yet). Used by the web download button. */
   readonly latest = signal<AppRelease | null>(null);
-  private installedBuild = 0;
+  /** versionCode of the APK installed on this phone (0 on the website). */
+  readonly installed = signal(0);
+  /** Android app older than the newest upload: the dashboards show the update card until it is installed. */
+  readonly updateAvailable = computed(() => {
+    const r = this.latest();
+    return this.isAndroidApp && !!r && this.installed() > 0 && r.versionCode > this.installed();
+  });
+  private get installedBuild() {
+    return this.installed();
+  }
   private dismissedCode = 0;
   private showing = false;
   private started = false;
@@ -70,10 +79,11 @@ export class AppUpdateService {
       return;
     }
     try {
-      this.installedBuild = Number((await App.getInfo()).build) || 0;
+      this.installed.set(Number((await App.getInfo()).build) || 0);
     } catch {
-      this.installedBuild = 0;
+      this.installed.set(0);
     }
+    void this.fetchLatest(); // the update card shows straight away; the popup waits for the splash
     App.addListener('resume', () => void this.check());
     this.socket.on<AppRelease>('app_update').subscribe((r) => {
       this.latest.set(r);

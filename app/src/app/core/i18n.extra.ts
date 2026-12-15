@@ -117,6 +117,7 @@ export const EXTRA: Record<string, { en: string; bn: string }> = {
   },
   'update.whatsNew': { en: "What's new", bn: 'নতুন কী' },
   'update.now': { en: 'Update now', bn: 'এখনই আপডেট করুন' },
+  'update.cardSub': { en: 'Version {v} • tap to install the new app', bn: 'ভার্সন {v} • নতুন অ্যাপ ইনস্টল করতে চাপুন' },
   'update.later': { en: 'Later', bn: 'পরে' },
   'update.downloading': { en: 'Downloading update… {p}%', bn: 'আপডেট ডাউনলোড হচ্ছে… {p}%' },
   'update.allowInstall': {
