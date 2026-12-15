@@ -124,6 +124,30 @@ export class AppUpdateService {
     await this.install(r);
   }
 
+  /**
+   * Menu -> "Update app". Android app: install the newest APK, or say it is already up to date.
+   * Website: download the newest APK.
+   */
+  async fromMenu() {
+    const t = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
+    if (!this.isAndroidApp) {
+      await openExternal(apkDownloadUrl());
+      return;
+    }
+    const r = await this.fetchLatest();
+    if (r && r.versionCode > this.installed()) {
+      await this.install(r);
+      return;
+    }
+    let v = '';
+    try {
+      v = (await App.getInfo()).version;
+    } catch {
+      /* ignore */
+    }
+    await this.ui.toast(t('update.upToDate', { v }), 'success', 3000);
+  }
+
   /** Download the newest APK and open the Android installer (falls back to the browser download). */
   async install(r?: AppRelease | null) {
     const url = r?.url ? `${apiBase()}${r.url}` : apkDownloadUrl();

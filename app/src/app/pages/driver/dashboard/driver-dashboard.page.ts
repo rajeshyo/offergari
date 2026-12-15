@@ -26,6 +26,7 @@ import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
 import { addIcons } from 'ionicons';
 import {
   giftOutline,
+  downloadOutline,
   documentTextOutline,
   locationOutline,
   shieldCheckmarkOutline,
@@ -39,6 +40,7 @@ import {
   walletOutline,
 } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
+import { AppUpdateService } from '../../../core/app-update.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
@@ -128,6 +130,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   presence = inject(DriverPresenceService);
   session = inject(SessionStore);
   i18n = inject(I18nService);
+  readonly appUpdate = inject(AppUpdateService);
 
   readonly vehicleMeta = vehicleMeta;
 
@@ -141,7 +144,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   constructor() {
-    addIcons({ giftOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+    addIcons({ downloadOutline, giftOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit() {
@@ -330,6 +333,11 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        {
+          text: this.appUpdate.isAndroidApp ? this.i18n.t('menu.updateApp') : this.i18n.t('menu.downloadApp'),
+          icon: 'download-outline',
+          handler: () => void this.appUpdate.fromMenu(),
+        },
         { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.logout() },
         { text: this.i18n.t('common.close'), role: 'cancel' },
       ],

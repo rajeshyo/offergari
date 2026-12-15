@@ -20,6 +20,7 @@ import {
 import { addIcons } from 'ionicons';
 import {
   giftOutline,
+  downloadOutline,
   addCircleOutline,
   addOutline,
   calendarOutline,
@@ -42,6 +43,7 @@ import {
   timeOutline,
   walletOutline,
 } from 'ionicons/icons';
+import { AppUpdateService } from '../../../core/app-update.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
@@ -120,6 +122,7 @@ export class RiderHomePage {
   private destroyRef = inject(DestroyRef);
   session = inject(SessionStore);
   i18n = inject(I18nService);
+  readonly appUpdate = inject(AppUpdateService);
 
   /** Outstation trips are by the 3 cabs only. */
   shownVehicles = computed(() => (this.outstation() ? VEHICLES.filter((v) => OUT_TYPES.includes(v.type)) : VEHICLES));
@@ -191,6 +194,7 @@ export class RiderHomePage {
 
   constructor() {
     addIcons({
+      downloadOutline,
       giftOutline,
       locateOutline,
       searchOutline,
@@ -611,6 +615,11 @@ export class RiderHomePage {
         { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
+        {
+          text: this.appUpdate.isAndroidApp ? this.i18n.t('menu.updateApp') : this.i18n.t('menu.downloadApp'),
+          icon: 'download-outline',
+          handler: () => void this.appUpdate.fromMenu(),
+        },
         { text: this.i18n.t('menu.logout'), icon: 'log-out-outline', role: 'destructive', handler: () => void this.auth.logout() },
         { text: this.i18n.t('common.close'), role: 'cancel' },
       ],
