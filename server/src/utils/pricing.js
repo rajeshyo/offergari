@@ -11,7 +11,8 @@ const ROAD_DETOUR_FACTOR = 1.25;
 const NIGHT_SURGE_MULTIPLIER = 1.2;
 const BID_FLOOR_RATIO = 0.85;
 
-const RATE_CARD = Object.freeze({
+/** City fares. Defaults below; the admin panel can change base / perKm / min (services/pricingConfig.js). */
+const DEFAULT_RATE_CARD = Object.freeze({
   BIKE: { base: 15, perKm: 7, min: 25, capacity: '1 rider' },
   E_BIKE: { base: 12, perKm: 6, min: 20, capacity: '1 rider (electric)' },
   TOTO_SHARING: { base: 10, perKm: 4, min: 15, capacity: '1 seat (shared)' },
@@ -25,7 +26,8 @@ const RATE_CARD = Object.freeze({
   MOTORVAN_FULL: { base: 60, perKm: 15, min: 75, capacity: 'up to 800 kg' },
 });
 
-const VEHICLE_TYPES = Object.keys(RATE_CARD);
+const RATE_CARD = Object.fromEntries(Object.entries(DEFAULT_RATE_CARD).map(([k, v]) => [k, { ...v }])); // live (admin-editable)
+const VEHICLE_TYPES = Object.keys(DEFAULT_RATE_CARD);
 
 /** Hour of day (0-23) in India Standard Time regardless of the server's timezone. */
 function istHour(date = new Date()) {
@@ -77,10 +79,11 @@ function calculateFare(vehicleType, distanceKm, at = new Date()) {
 /* ---------------- Outstation (Kolkata -> Burdwan, Bolpur, Digha ...) ---------------- */
 
 /** Cabs only, cheaper per-km than city rides. Tolls / parking / state tax are paid by the rider. */
-const OUTSTATION_RATE = Object.freeze({ CAB: 12, CAB_AC: 14, CAB_XL: 18 });
-const OUTSTATION_TYPES = Object.keys(OUTSTATION_RATE);
-const OUTSTATION_MIN_KM = 50; // billed at least 50 km one way
-const OUTSTATION_NIGHT_CHARGE = 300; // driver allowance per night on a round trip
+const DEFAULT_OUTSTATION = Object.freeze({ rates: Object.freeze({ CAB: 12, CAB_AC: 14, CAB_XL: 18 }), minKm: 50, nightCharge: 300 });
+/** Live outstation settings (admin-editable): per-km rate per cab, minimum billed km one way, driver allowance per night. */
+const OUTSTATION = { rates: { ...DEFAULT_OUTSTATION.rates }, minKm: DEFAULT_OUTSTATION.minKm, nightCharge: DEFAULT_OUTSTATION.nightCharge };
+const OUTSTATION_RATE = OUTSTATION.rates;
+const OUTSTATION_TYPES = Object.keys(DEFAULT_OUTSTATION.rates);
 const OUTSTATION_MIN_TRIP_KM = 20; // shorter than this is a city ride
 const OUTSTATION_MAX_TRIP_KM = 600;
 
@@ -101,8 +104,8 @@ function outstationNights(start, ret) {
 function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, nights = 0 } = {}) {
   const rate = OUTSTATION_RATE[vehicleType];
   if (!rate) throw new Error(`Not available for outstation: ${vehicleType}`);
-  const billKm = Math.max(OUTSTATION_MIN_KM, distanceKm) * (roundTrip ? 2 : 1);
-  const recommendedFare = roundTo10(billKm * rate + (roundTrip ? nights * OUTSTATION_NIGHT_CHARGE : 0));
+  const billKm = Math.max(OUTSTATION.minKm, distanceKm) * (roundTrip ? 2 : 1);
+  const recommendedFare = roundTo10(billKm * rate + (roundTrip ? nights * OUTSTATION.nightCharge : 0));
   return {
     vehicleType,
     distanceKm,
@@ -118,6 +121,21 @@ function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, n
 /** Outstation estimates for the cab types. */
 function estimateOutstation(distanceKm, opts) {
   return OUTSTATION_TYPES.map((vt) => ({ ...calculateOutstationFare(vt, distanceKm, opts), capacity: RATE_CARD[vt].capacity }));
+}
+
+/**
+ * Apply admin overrides. cityRates: { BIKE: {base, perKm, min}, ... }; outstation: { rates, minKm, nightCharge }.
+ * Missing values keep the defaults.
+ */
+function applyOverrides({ cityRates = {}, outstation = {} } = {}) {
+  for (const vt of VEHICLE_TYPES) {
+    const o = cityRates[vt] || {};
+    const d = DEFAULT_RATE_CARD[vt];
+    RATE_CARD[vt] = { ...d, base: o.base ?? d.base, perKm: o.perKm ?? d.perKm, min: o.min ?? d.min };
+  }
+  for (const vt of OUTSTATION_TYPES) OUTSTATION.rates[vt] = outstation.rates?.[vt] ?? DEFAULT_OUTSTATION.rates[vt];
+  OUTSTATION.minKm = outstation.minKm ?? DEFAULT_OUTSTATION.minKm;
+  OUTSTATION.nightCharge = outstation.nightCharge ?? DEFAULT_OUTSTATION.nightCharge;
 }
 
 /** Fare estimates for every vehicle type between two landmarks. */
@@ -140,8 +158,10 @@ module.exports = {
   estimateAll,
   OUTSTATION_RATE,
   OUTSTATION_TYPES,
-  OUTSTATION_MIN_KM,
-  OUTSTATION_NIGHT_CHARGE,
+  OUTSTATION,
+  DEFAULT_OUTSTATION,
+  DEFAULT_RATE_CARD,
+  applyOverrides,
   OUTSTATION_MIN_TRIP_KM,
   OUTSTATION_MAX_TRIP_KM,
   outstationNights,

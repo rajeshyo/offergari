@@ -13,6 +13,8 @@ const rides = require('./services/rideService');
 async function start() {
   await connectDB(config.mongoUri);
   initFirebase();
+  // Admin-edited pass prices / fares (falls back to the built-in chart).
+  await require('./services/pricingConfig').load();
   // Add bundled landmark lists (only when they changed; never overwrites admin edits).
   require('./services/landmarkImport').importBundled().catch((e) => console.warn('[landmarks] import', e.message));
   // Add the bundled OfferGari demo banners once (an admin can edit or delete them afterwards).

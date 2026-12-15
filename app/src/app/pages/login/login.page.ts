@@ -47,6 +47,7 @@ export class LoginPage {
   vehicleType: VehicleType | null = null;
   vehicleNumber = '';
   upiId = '';
+  referralCode = '';
   agree = false;
   readonly termsVersion = TERMS_VERSION;
 
@@ -108,6 +109,7 @@ export class LoginPage {
           role: this.role(),
           acceptTerms: true,
           termsVersion: TERMS_VERSION,
+          ...(this.referralCode.trim() ? { referralCode: this.referralCode.trim().toUpperCase() } : {}),
           ...(this.role() === 'DRIVER'
             ? { vehicleType: this.vehicleType!, vehicleNumber: this.vehicleNumber.trim(), upiId: this.upiId.trim() }
             : {}),

@@ -32,6 +32,9 @@
           <a data-view="vehicles">🔄 Vehicle Changes <span class="pill" id="badge-vehicles"></span></a>
           <a data-view="places">📍 Place Requests <span class="pill" id="badge-places"></span></a>
           <a data-view="passes">🎟️ Pass Requests <span class="pill" id="badge-passes"></span></a>
+          <a data-view="pricing">💰 Prices &amp; Recharge</a>
+          <a data-view="referrals">🎁 Referrals</a>
+          <a data-view="coupons">🏷️ Partner Coupons</a>
           <a data-view="users">👥 Users &amp; Penalties</a>
           <a data-view="landmarks">📍 Zones &amp; Landmarks</a>
           <a data-view="routes">🧭 Toto Routes</a>
@@ -114,6 +117,50 @@
             <span class="muted small">Check each UTR in your company UPI app before approving.</span>
           </div>
           <div class="table-wrap"><table id="passes-table"></table></div>
+        </section>
+
+        <!-- Prices -->
+        <section data-section="pricing" class="hidden">
+          <form id="price-form">
+            <p class="muted small">Change any price and press <b>Save prices</b>. New prices apply at once to every driver (new recharges) and every rider (new bookings). Rides already booked keep their fare.</p>
+            <h2>Driver recharge passes</h2>
+            <p class="muted small">The 4-hour pass starts when the driver goes online. A trip in progress always finishes, even if the pass ends.</p>
+            <div class="table-wrap"><table id="price-pass" class="price-table"></table></div>
+            <h2>City fares (suggested fare = base + per km × distance, never below minimum)</h2>
+            <div class="table-wrap"><table id="price-city" class="price-table"></table></div>
+            <h2>Outstation (cabs)</h2>
+            <div class="table-wrap"><table id="price-out" class="price-table"></table></div>
+            <div class="settings-actions">
+              <button class="btn primary" type="submit">Save prices</button>
+              <button class="btn ghost" type="button" id="price-reset">Reset to original chart</button>
+              <span class="muted small" id="price-saved"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- Referrals -->
+        <section data-section="referrals" class="hidden">
+          <p class="muted small">Every driver and rider has a 6-letter referral code (menu → Refer &amp; Earn). <b>Drivers:</b> +3 free pass days per friend once the friend's documents are approved and the friend finishes 3 trips; 7 such friends in one month gives +7 bonus days. <b>Riders:</b> counted after the friend's first ride; every 2 friends = 1 free late cancellation, every 3 friends = VIP Rider for 30 days. Rewards are given automatically, once per friend.</p>
+          <h2>Top referrers this month</h2>
+          <div class="table-wrap"><table id="ref-top"></table></div>
+          <div class="toolbar">
+            <h2 style="margin:0;flex:1">Who joined with a code</h2>
+            <div class="tabs" id="ref-tabs">
+              <button data-role="" class="on">All</button>
+              <button data-role="DRIVER">Drivers</button>
+              <button data-role="RIDER">Riders</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table id="ref-table"></table></div>
+        </section>
+
+        <!-- Partner coupons -->
+        <section data-section="coupons" class="hidden">
+          <div class="toolbar">
+            <p class="muted small" style="margin:0;flex:1">Offers from local shops (tea stall, bakery, pharmacy …) that riders unlock by taking rides or referring friends. The shop pays for the discount; riders see the code in menu → Refer &amp; Earn and get a notification when one unlocks.</p>
+            <button class="btn primary" id="coupon-add">+ Add coupon</button>
+          </div>
+          <div class="table-wrap"><table id="coupon-table"></table></div>
         </section>
 
         <!-- Users -->

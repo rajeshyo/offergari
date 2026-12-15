@@ -7,7 +7,8 @@ const mongoose = require('mongoose');
 const passRequestSchema = new mongoose.Schema(
   {
     driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    plan: { type: String, enum: ['DAY', 'WEEK'], required: true },
+    plan: { type: String, enum: ['SHIFT4', 'DAY', 'WEEK', 'MONTH'], required: true },
+    vehicleType: String, // price row used
     amount: { type: Number, required: true },
     utr: { type: String, required: true, trim: true, unique: true },
     status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING', index: true },

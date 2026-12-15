@@ -148,6 +148,9 @@
     dashboard: 'Dashboard',
     drivers: 'Driver approvals & passes',
     passes: 'Subscription pass requests',
+    pricing: 'Prices: recharge passes, city fares, outstation',
+    referrals: 'Referrals',
+    coupons: 'Partner coupons for riders',
     vehicles: 'Vehicle change requests',
     places: 'New place requests',
     settings: 'Payment & support settings',
@@ -163,6 +166,9 @@
     dashboard: loadDashboard,
     drivers: loadDrivers,
     passes: loadPasses,
+    pricing: loadPricing,
+    referrals: loadReferrals,
+    coupons: loadCoupons,
     vehicles: loadVehicleChanges,
     places: loadPlaceRequests,
     settings: loadSettings,
@@ -579,7 +585,7 @@
         return `<tr>
           <td>${fmtDate(p.createdAt)}</td>
           <td><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.phone)} • <span class="plate">${esc(d.vehicleNumber)}</span></span></td>
-          <td>${p.plan === 'DAY' ? '1 day' : '7 days'}</td>
+          <td>${planName(p.plan)}${p.vehicleType ? `<br><span class="muted small">${esc(VT_NAMES[p.vehicleType] || p.vehicleType)}</span>` : ''}</td>
           <td><b>₹${p.amount}</b></td>
           <td><code>${esc(p.utr)}</code></td>
           <td>${passTag(d)}</td>
@@ -598,6 +604,176 @@
     state.passStatus = b.dataset.status;
     $$('#pass-tabs button').forEach((x) => x.classList.toggle('on', x === b));
     loadPasses();
+  });
+
+  /* ------------------------------- prices ------------------------------ */
+
+  const PASS_ORDER = ['SHIFT4', 'DAY', 'WEEK', 'MONTH'];
+  const VT_NAMES = {
+    E_BIKE: 'E-Bike', BIKE: 'Bike', TOTO_SHARING: 'Toto Sharing', TOTO_PERSONAL: 'Toto Personal', TOTO_GOODS: 'Toto Goods',
+    AUTO: 'Auto', CAB: 'Cab Non AC', CAB_AC: 'Cab AC', CAB_XL: 'Cab XL', MARUTI_FULL: 'Maruti (full)', MOTORVAN_FULL: 'Motor Van (full)',
+  };
+  const planName = (k) => ({ SHIFT4: '4 hours', DAY: '24 hours', WEEK: '7 days', MONTH: '30 days' })[k] || k;
+  const num = (name, value, step = 1) => `<input type="number" class="num" name="${name}" value="${esc(value)}" min="0" step="${step}" required />`;
+
+  async function loadPricing() {
+    const { pricing, groups, kinds } = await api('GET', '/api/admin/pricing');
+    const p = pricing;
+    $('#price-pass').innerHTML =
+      `<thead><tr><th>Vehicle</th>${PASS_ORDER.map((k) => `<th>${esc(kinds[k].label)} (₹)</th>`).join('')}</tr></thead><tbody>` +
+      Object.entries(groups)
+        .map(([g, info]) => `<tr><td><b>${esc(info.label)}</b><br><span class="muted small">${info.types.map((t) => esc(VT_NAMES[t] || t)).join(', ')}</span></td>` +
+          PASS_ORDER.map((k) => `<td>${num(`pass.${g}.${k}`, p.passPrices[g][k])}</td>`).join('') + '</tr>')
+        .join('') + '</tbody>';
+    $('#price-city').innerHTML =
+      '<thead><tr><th>Vehicle</th><th>Base fare (₹)</th><th>Per km (₹)</th><th>Minimum fare (₹)</th></tr></thead><tbody>' +
+      Object.entries(p.cityRates)
+        .map(([vt, r]) => `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`city.${vt}.base`, r.base, 0.5)}</td><td>${num(`city.${vt}.perKm`, r.perKm, 0.5)}</td><td>${num(`city.${vt}.min`, r.min, 0.5)}</td></tr>`)
+        .join('') + '</tbody>';
+    $('#price-out').innerHTML =
+      '<thead><tr><th>Cab</th><th>Per km (₹)</th></tr></thead><tbody>' +
+      Object.entries(p.outstation.rates).map(([vt, v]) => `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`out.rates.${vt}`, v, 0.5)}</td></tr>`).join('') +
+      `<tr><td><b>Minimum km charged</b></td><td>${num('out.minKm', p.outstation.minKm)}</td></tr>` +
+      `<tr><td><b>Round trip night allowance (₹ per night)</b></td><td>${num('out.nightCharge', p.outstation.nightCharge)}</td></tr></tbody>`;
+  }
+
+  $('#price-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { passPrices: {}, cityRates: {}, outstation: { rates: {} } };
+    for (const inp of $$('#price-form input.num')) {
+      const [kind, a, b] = inp.name.split('.');
+      const v = Number(inp.value);
+      if (kind === 'pass') (body.passPrices[a] ||= {})[b] = v;
+      else if (kind === 'city') (body.cityRates[a] ||= {})[b] = v;
+      else if (a === 'rates') body.outstation.rates[b] = v;
+      else body.outstation[a] = v;
+    }
+    try {
+      await api('PUT', '/api/admin/pricing', body);
+      $('#price-saved').textContent = 'Saved ' + new Date().toLocaleTimeString('en-IN') + ': drivers and riders see the new prices now.';
+      toast('Prices saved');
+      loadPricing();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('#price-reset').addEventListener('click', async () => {
+    if (!confirm('Put every price back to the original OfferGari chart?')) return;
+    try {
+      await api('POST', '/api/admin/pricing/reset');
+      toast('Prices reset to the original chart');
+      loadPricing();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  /* ------------------------------ referrals ---------------------------- */
+
+  state.refRole = '';
+  async function loadReferrals() {
+    const { items, topThisMonth } = await api('GET', `/api/admin/referrals${state.refRole ? `?role=${state.refRole}` : ''}`);
+    table(
+      $('#ref-top'),
+      ['#', 'Referrer', 'Role', 'Code', 'Rewarded friends this month'],
+      topThisMonth.map((t, i) => `<tr><td>${i + 1}</td><td><b>${esc(t.name)}</b><br><span class="muted small">${esc(t.phone)}</span></td><td>${t.role === 'DRIVER' ? 'Driver' : 'Rider'}</td><td><code>${esc(t.referralCode)}</code></td><td><b>${t.count}</b></td></tr>`),
+      'No rewarded referrals this month yet'
+    );
+    table(
+      $('#ref-table'),
+      ['Joined', 'New user', 'Referred by', 'Progress', 'Status'],
+      items.map((u) => {
+        const r = u.referredBy || {};
+        const need = u.role === 'DRIVER' ? 3 : 1;
+        const progress = u.role === 'DRIVER'
+          ? `${u.isVerified ? '<span class="tag green">docs approved</span>' : '<span class="tag">docs not approved</span>'} • trips ${Math.min(u.totalRides || 0, need)}/${need}`
+          : `first ride ${u.totalRides ? '✅' : '—'}`;
+        return `<tr><td>${fmtDate(u.createdAt)}</td>
+          <td><b>${esc(u.name)}</b> <span class="tag ${u.role === 'DRIVER' ? 'blue' : ''}">${u.role === 'DRIVER' ? 'driver' : 'rider'}</span><br><span class="muted small">${esc(u.phone)}</span></td>
+          <td><b>${esc(r.name)}</b><br><span class="muted small">${esc(r.phone)} • <code>${esc(r.referralCode)}</code></span></td>
+          <td>${progress}</td>
+          <td>${u.referralState === 'REWARDED' ? `<span class="tag green">rewarded ${fmtDate(u.referralRewardedAt)}</span>` : '<span class="tag yellow">pending</span>'}</td></tr>`;
+      }),
+      'Nobody has joined with a referral code yet'
+    );
+  }
+  $('#ref-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.refRole = b.dataset.role;
+    $$('#ref-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    loadReferrals();
+  });
+
+  /* ---------------------------- partner coupons ------------------------ */
+
+  let couponCache = [];
+  const unlockText = (c) => (c.unlockType === 'FREE' ? 'Everyone' : c.unlockType === 'RIDES' ? `After ${c.unlockCount} rides` : `After ${c.unlockCount} friends referred`);
+  async function loadCoupons() {
+    const { items } = await api('GET', '/api/admin/coupons');
+    couponCache = items;
+    table(
+      $('#coupon-table'),
+      ['Partner', 'Offer', 'Code', 'Who gets it', 'Valid till', 'Status', 'Actions'],
+      items.map((c) => `<tr><td><b>${esc(c.partner)}</b></td><td>${esc(c.title)}${c.details ? `<br><span class="muted small">${esc(c.details)}</span>` : ''}</td>
+        <td><code>${esc(c.code)}</code></td><td>${unlockText(c)}</td><td>${c.validUntil ? fmtDate(c.validUntil) : '—'}</td>
+        <td>${c.isActive ? '<span class="tag green">on</span>' : '<span class="tag">off</span>'}</td>
+        <td><div class="actions"><button class="btn sm" data-cact="edit" data-id="${c._id}">Edit</button>
+          <button class="btn sm" data-cact="toggle" data-id="${c._id}">${c.isActive ? 'Turn off' : 'Turn on'}</button>
+          <button class="btn sm danger" data-cact="del" data-id="${c._id}">Delete</button></div></td></tr>`),
+      'No partner coupons yet'
+    );
+  }
+
+  async function editCoupon(c = {}) {
+    const d = c.validUntil ? new Date(c.validUntil).toISOString().slice(0, 10) : '';
+    const form = await modal(
+      c._id ? 'Edit coupon' : 'New partner coupon',
+      `<label>Partner (shop) name<input name="partner" required maxlength="60" value="${esc(c.partner)}" placeholder="Maa Tara Tea Stall" /></label>
+       <label>Offer<input name="title" required maxlength="80" value="${esc(c.title)}" placeholder="10% off your bill" /></label>
+       <label>Details (where / how to use)<input name="details" maxlength="300" value="${esc(c.details)}" placeholder="Near Axis Mall gate 2. Show the code at the counter." /></label>
+       <label>Coupon code<input name="code" required maxlength="30" value="${esc(c.code)}" placeholder="OGTEA10" /></label>
+       <div class="grid2">
+         <label>Who gets it<select name="unlockType">
+           <option value="RIDES" ${c.unlockType === 'RIDES' || !c.unlockType ? 'selected' : ''}>Riders after N rides</option>
+           <option value="REFERRALS" ${c.unlockType === 'REFERRALS' ? 'selected' : ''}>Riders after N friends referred</option>
+           <option value="FREE" ${c.unlockType === 'FREE' ? 'selected' : ''}>Every rider</option></select></label>
+         <label>N<input name="unlockCount" type="number" min="0" step="1" value="${esc(c.unlockCount ?? 3)}" /></label>
+       </div>
+       <label>Valid till (optional)<input name="validUntil" type="date" value="${d}" /></label>`
+    );
+    if (!form || form === 'rejected') return;
+    const f = new FormData(form);
+    const body = Object.fromEntries(f.entries());
+    body.validUntil = body.validUntil || null;
+    try {
+      if (c._id) await api('PATCH', `/api/admin/coupons/${c._id}`, body);
+      else await api('POST', '/api/admin/coupons', body);
+      toast('Coupon saved');
+      loadCoupons();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  $('#coupon-add').addEventListener('click', () => editCoupon());
+  $('#coupon-table').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cact]');
+    if (!b) return;
+    const c = couponCache.find((x) => x._id === b.dataset.id);
+    if (!c) return;
+    try {
+      if (b.dataset.cact === 'edit') return editCoupon(c);
+      if (b.dataset.cact === 'toggle') await api('PATCH', `/api/admin/coupons/${c._id}`, { isActive: !c.isActive });
+      if (b.dataset.cact === 'del') {
+        if (!confirm(`Delete the ${c.partner} coupon?`)) return;
+        await api('DELETE', `/api/admin/coupons/${c._id}`);
+      }
+      loadCoupons();
+    } catch (err) {
+      toast(err.message, true);
+    }
   });
 
   /* -------------------------------- users ------------------------------ */
@@ -919,7 +1095,7 @@
         }
         case 'pass-approve':
           await api('POST', `/api/admin/pass-requests/${id}/approve`);
-          toast('Pass approved & extended');
+          toast('Pass approved, driver notified');
           break;
         case 'pass-reject':
           if (!confirm('Reject this payment?')) return;

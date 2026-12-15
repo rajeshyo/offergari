@@ -78,7 +78,7 @@ function rideAlertData(p) {
       p.distanceToPickupKm != null ? `📍 ${L('Pickup is', 'পিকআপ')} ${p.distanceToPickupKm} ${L('km away', 'কিমি দূরে')}` : '',
       p.distanceKm ? `🛣️ ${L('Trip', 'যাত্রা')}: ${p.distanceKm} ${L('km', 'কিমি')}` : '',
       `${v[2]} ${vehicle} • 💳 ${en ? pay[0] : pay[1]}`,
-      `👤 ${p.riderName} • ⭐ ${Number(p.riderRating || 5).toFixed(1)}`,
+      `👤 ${p.riderName} • ⭐ ${Number(p.riderRating || 5).toFixed(1)}${p.riderVip ? ' • 👑 VIP' : ''}`,
       item ? `📦 ${en ? item[0] : item[1]}${p.parcel.description ? `: ${p.parcel.description}` : ''}` : '',
       out
         ? `🛣️ ${p.outstation?.roundTrip ? L('Round trip', 'যাওয়া-আসা') + (p.outstation.returnAt ? ` • ${L('return', 'ফেরা')} ${timeText(p.outstation.returnAt, lang)}` : '') : L('One way', 'এক দিকে')}`
@@ -88,7 +88,7 @@ function rideAlertData(p) {
       p.isNightSurge ? L('🌙 Night fare', '🌙 রাতের ভাড়া') : '',
     ].filter(Boolean);
     return {
-      title: `${v[2]} ${kind} • ₹${p.offeredFare}`,
+      title: `${p.riderVip ? '👑 VIP • ' : ''}${v[2]} ${kind} • ₹${p.offeredFare}`,
       body: `${pickup} → ${drop}`,
       big: lines.join('\n'),
       kind,

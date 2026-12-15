@@ -1,3 +1,4 @@
+import { WebPushStripComponent } from '../../../shared/web-push-strip.component';
 import { AlertSetupComponent } from '../../../shared/alert-setup.component';
 import { AppDownloadComponent } from '../../../shared/app-download.component';
 import { DecimalPipe } from '@angular/common';
@@ -24,6 +25,7 @@ import { AdBannersComponent } from '../../../shared/ad-banners.component';
 import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
 import { addIcons } from 'ionicons';
 import {
+  giftOutline,
   documentTextOutline,
   locationOutline,
   shieldCheckmarkOutline,
@@ -53,6 +55,14 @@ import { LogoComponent } from '../../../shared/logo.component';
 import { DocUploaderComponent } from '../../../shared/doc-uploader.component';
 import { UpiQrComponent } from '../../../shared/upi-qr.component';
 
+interface PassPlan {
+  key: 'SHIFT4' | 'DAY' | 'WEEK' | 'MONTH';
+  price: number;
+  hours: number;
+  label: string;
+  bnLabel: string;
+}
+
 interface Dashboard {
   user: User;
   today: { rides: number; earnings: number };
@@ -64,7 +74,9 @@ interface Dashboard {
     hoursLeft: number;
     daysLeft: number;
     pendingRequest: { plan: string; amount: number; utr: string; createdAt: string } | null;
-    plans: Record<'DAY' | 'WEEK', { price: number; days: number; label: string }>;
+    plans: Record<string, { price: number; days: number; label: string }>;
+    planList: PassPlan[];
+    shiftPasses: number;
     companyUpiId: string;
     companyUpiName: string;
   };
@@ -78,7 +90,7 @@ interface Dashboard {
   selector: 'app-driver-dashboard',
   standalone: true,
   imports: [
-    AdBannersComponent,
+    WebPushStripComponent, AdBannersComponent,
     VehicleIconComponent,
     FormsModule,
     DecimalPipe,
@@ -129,7 +141,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   constructor() {
-    addIcons({ menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
+    addIcons({ giftOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit() {
@@ -139,6 +151,12 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
       this.socket.on<{ riderName: string; amount: number }>('penalty_paid_claim').subscribe((e) => {
         void this.ui.toast(this.i18n.t('dash.penaltyClaim', { name: e.riderName, amount: e.amount }), 'warning', 5000);
         void this.load();
+      })
+    );
+    // Recharge approved / rejected, shift started, referral days added: refresh the pass card.
+    this.subs.add(
+      this.socket.on<{ type?: string }>('notify').subscribe((e) => {
+        if (/^(PASS_|SHIFT_|REFERRAL_)/.test(e?.type || '')) void this.load();
       })
     );
     // Admin approved / rejected documents, or approved a vehicle change.
@@ -244,22 +262,26 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   /** Pass recharge: pay company UPI, then submit the UTR for admin approval. */
   async recharge() {
     const d = this.data();
-    const plans = d?.pass.plans ?? this.config.config().passPlans;
+    const list: PassPlan[] = d?.pass.planList?.length
+      ? d.pass.planList
+      : (['DAY', 'WEEK'] as const).map((k) => ({ key: k, price: this.config.config().passPlans[k].price, hours: k === 'DAY' ? 24 : 168, label: '', bnLabel: '' }));
     const upi = d?.pass.companyUpiId ?? this.config.config().companyUpiId;
     const name = d?.pass.companyUpiName ?? this.config.config().companyUpiName;
-    let chosen: 'DAY' | 'WEEK' | null = null;
+    let chosen: PassPlan | null = null;
     const sheet = await this.actions.create({
       header: this.i18n.t('dash.choosePass'),
+      subHeader: this.i18n.t('pass.sheetHint'),
+      cssClass: 'pass-sheet',
       buttons: [
-        { text: `${this.i18n.t('dash.dayPass')} — ₹${plans.DAY.price}`, handler: () => void (chosen = 'DAY') },
-        { text: `${this.i18n.t('dash.weekPass')} — ₹${plans.WEEK.price}`, handler: () => void (chosen = 'WEEK') },
+        ...list.map((p) => ({ text: `${this.i18n.t('pass.name.' + p.key)} — ₹${p.price}`, handler: () => void (chosen = p) })),
         { text: this.i18n.t('common.cancel'), role: 'cancel' },
       ],
     });
     await sheet.present();
     await sheet.onDidDismiss();
-    if (!chosen) return;
-    const plan = plans[chosen as 'DAY' | 'WEEK'];
+    const plan = chosen as PassPlan | null;
+    if (!plan) return;
+    if (plan.key === 'SHIFT4') await this.ui.toast(this.i18n.t('pass.shiftRule'), 'dark', 5000);
     // Pay the company UPI (app button, QR or copy ID), then enter the UTR on the same sheet.
     const m = await this.modalCtrl.create({
       component: UpiQrComponent,
@@ -267,8 +289,8 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         upiId: upi,
         payeeName: name,
         amount: plan.price,
-        note: `OfferGari ${chosen} pass ${this.user()?.phone ?? ''}`,
-        title: this.i18n.t('upi.rechargeTitle', { plan: chosen === 'DAY' ? this.i18n.t('dash.dayPass') : this.i18n.t('dash.weekPass') }),
+        note: `OfferGari ${plan.key} pass ${this.user()?.phone ?? ''}`,
+        title: this.i18n.t('upi.rechargeTitle', { plan: this.i18n.t('pass.name.' + plan.key) }),
         mode: 'pay',
         askUtr: true,
       },
@@ -278,7 +300,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
     const utr = data?.utr;
     if (!utr) return;
     try {
-      await this.api.post('/api/drivers/pass-requests', { plan: chosen, utr });
+      await this.api.post('/api/drivers/pass-requests', { plan: plan.key, utr });
       await this.ui.toast(this.i18n.t('dash.utrSent'), 'success', 4000);
       await this.load();
     } catch (e) {
@@ -304,6 +326,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => this.openProfile() },
         { text: this.i18n.t('menu.earnings'), icon: 'wallet-outline', handler: () => this.openEarnings() },
         { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/driver/history') },
+        { text: '🎁 ' + this.i18n.t('menu.refer'), icon: 'gift-outline', handler: () => void this.router.navigateByUrl('/driver/refer') },
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },

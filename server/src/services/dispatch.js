@@ -92,6 +92,7 @@ function alertPayload(ride, rider, distanceToPickupKm) {
     distanceToPickupKm,
     riderName: rider?.name || 'Rider',
     riderRating: rider?.rating ?? 5,
+    riderVip: !!rider?.vipUntil && new Date(rider.vipUntil).getTime() > Date.now(),
     alertExpiresAt: new Date(Date.now() + config.driverAlertSec * 1000).toISOString(),
     searchExpiresAt: ride.searchExpiresAt,
     serviceType: ride.serviceType || 'RIDE',
@@ -142,7 +143,7 @@ async function openRidesForDriver(driver) {
   })
     .sort({ createdAt: -1 })
     .limit(20)
-    .populate('riderId', 'name rating');
+    .populate('riderId', 'name rating vipUntil');
 
   const out = [];
   for (const ride of rides) {
@@ -151,7 +152,9 @@ async function openRidesForDriver(driver) {
     if (!me) continue;
     out.push({ ride, rider: ride.riderId, distanceToPickupKm: me.distanceToPickupKm });
   }
-  return out;
+  // VIP riders (rewarded for referring friends) are shown first.
+  const vip = (o) => (o.rider?.vipUntil && new Date(o.rider.vipUntil).getTime() > Date.now() ? 1 : 0);
+  return out.sort((a, b) => vip(b) - vip(a));
 }
 
 module.exports = { findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };

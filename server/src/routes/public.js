@@ -9,7 +9,7 @@ const { requireAuth } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { getSettings } = require('../services/settings');
 const landmarkSearch = require('../services/landmarkSearch');
-const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO, OUTSTATION_RATE, OUTSTATION_NIGHT_CHARGE } = require('../utils/pricing');
+const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO, OUTSTATION } = require('../utils/pricing');
 const outstation = require('../services/outstation');
 const places = require('../services/places');
 
@@ -26,7 +26,7 @@ router.get('/config', async (_req, res) => {
     companyUpiName: settings.companyUpiName,
     passPlans: config.passPlans,
     rateCard: RATE_CARD,
-    outstation: { rates: OUTSTATION_RATE, nightCharge: OUTSTATION_NIGHT_CHARGE },
+    outstation: { rates: OUTSTATION.rates, nightCharge: OUTSTATION.nightCharge, minKm: OUTSTATION.minKm },
     bidFloorRatio: BID_FLOOR_RATIO,
     lateCancelMinutes: config.lateCancelMinutes,
     lateCancelPenalty: config.lateCancelPenalty,
@@ -105,7 +105,7 @@ router.get('/fares/estimate', requireAuth, async (req, res) => {
       isNightSurge: false,
       roundTrip: t.roundTrip,
       nights: t.nights,
-      nightCharge: OUTSTATION_NIGHT_CHARGE,
+      nightCharge: OUTSTATION.nightCharge,
       drop: t.drop,
       estimates: t.estimates,
     });

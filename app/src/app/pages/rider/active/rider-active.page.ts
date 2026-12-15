@@ -204,7 +204,8 @@ export class RiderActivePage implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       this.finished = true;
-      const res = await this.socket.emit<{ ride: Ride; penalty: boolean }>('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled' });
+      const res = await this.socket.emit<{ ride: Ride; penalty: boolean; waiverUsed?: boolean }>('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled' });
+      if (res.waiverUsed) await this.ui.toast(this.i18n.t('refer.waiverUsed'), 'success', 4000);
       if (res.penalty) await this.ui.info(this.i18n.t('penalty.title'), this.i18n.t('penalty.applied', { amount: cfg.lateCancelPenalty }));
       await this.router.navigateByUrl('/rider', { replaceUrl: true });
     } catch (e) {

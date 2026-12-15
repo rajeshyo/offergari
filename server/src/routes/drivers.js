@@ -9,6 +9,8 @@ const { VEHICLE_TYPES } = require('../utils/pricing');
 const { getSettings } = require('../services/settings');
 const verification = require('../services/verification');
 const tripLog = require('../services/tripLog');
+const pricingConfig = require('../services/pricingConfig');
+const passes = require('../services/passes');
 
 const DOC_MAX_BYTES = 3 * 1024 * 1024;
 
@@ -48,6 +50,12 @@ router.get('/dashboard', async (req, res) => {
     VehicleChangeRequest.findOne({ driverId: d._id }).sort({ createdAt: -1 }).select('-rcImage').lean(),
     getSettings(),
   ]);
+  // Online with no pass running and a 4-hour shift waiting: start it.
+  if (d.isOnline) {
+    const started = await passes.startShiftIfNeeded(d);
+    if (started) d.passExpiryDate = started.passExpiryDate;
+  }
+  const planList = await pricingConfig.plansFor(d.vehicleType);
   const msLeft = d.passExpiryDate ? d.passExpiryDate.getTime() - Date.now() : 0;
   res.json({
     user: d.toPublic(),
@@ -60,7 +68,10 @@ router.get('/dashboard', async (req, res) => {
       hoursLeft: Math.max(0, Math.floor(msLeft / 3600000)),
       daysLeft: Math.max(0, Math.ceil(msLeft / 86400000)),
       pendingRequest: pendingPass,
-      plans: config.passPlans,
+      // Object form kept for app versions up to 1.0.18 (they read plans.DAY / plans.WEEK)
+      plans: Object.fromEntries(planList.map((p) => [p.key, { price: p.price, days: p.hours / 24, hours: p.hours, label: p.label }])),
+      planList,
+      shiftPasses: d.shiftPasses || 0,
       companyUpiId: settings.companyUpiId,
       companyUpiName: settings.companyUpiName,
     },
@@ -86,15 +97,15 @@ router.put('/route', async (req, res) => {
   res.json({ user: req.user.toPublic() });
 });
 
-/** POST /api/drivers/pass-requests  { plan: 'DAY'|'WEEK', utr } */
+/** POST /api/drivers/pass-requests  { plan: 'SHIFT4'|'DAY'|'WEEK'|'MONTH', utr } — price from the admin chart for my vehicle */
 router.post('/pass-requests', async (req, res) => {
   const { plan, utr } = req.body || {};
-  const p = config.passPlans[plan];
+  const p = (await pricingConfig.plansFor(req.user.vehicleType)).find((x) => x.key === plan);
   if (!p) throw new HttpError(400, 'Choose a valid pass');
   const ref = String(utr || '').trim();
   if (!/^[A-Za-z0-9]{6,30}$/.test(ref)) throw new HttpError(400, 'Enter the 12-digit UPI transaction ID (UTR)');
   if (await PassRequest.exists({ utr: ref })) throw new HttpError(409, 'This transaction ID was already submitted');
-  const pr = await PassRequest.create({ driverId: req.user._id, plan, amount: p.price, utr: ref });
+  const pr = await PassRequest.create({ driverId: req.user._id, plan, vehicleType: req.user.vehicleType, amount: p.price, utr: ref });
   res.status(201).json({ request: pr });
 });
 

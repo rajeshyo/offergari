@@ -37,6 +37,7 @@
     </div>
 
     <og-alert-setup></og-alert-setup>
+    <og-web-push-strip></og-web-push-strip>
 
     @if (user() && !user()!.isVerified) {
       <div class="verify" [class]="'verify ' + (data()?.verification?.status ?? user()!.verificationStatus ?? 'NOT_SUBMITTED')">
@@ -77,8 +78,13 @@
               }
               • {{ d.pass.expiry | ogDate }}
             </small>
+          } @else if (d.pass.shiftPasses) {
+            <small class="shift-ready">⏱️ {{ 'pass.shiftReady' | t: { n: d.pass.shiftPasses } }}</small>
           } @else {
             <small>{{ 'dash.passExpiredHint' | t }}</small>
+          }
+          @if (d.pass.active && d.pass.shiftPasses) {
+            <small class="shift-ready">⏱️ {{ 'pass.shiftBanked' | t: { n: d.pass.shiftPasses } }}</small>
           }
           @if (d.pass.pendingRequest; as pr) {
             <small class="pending">⏳ {{ 'dash.passPending' | t: { amount: pr.amount, utr: pr.utr } }}</small>
@@ -88,7 +94,11 @@
           <ion-icon slot="start" name="wallet-outline"></ion-icon>{{ 'dash.recharge' | t }}
         </ion-button>
       </div>
-      <div class="plans muted">₹{{ d.pass.plans.DAY.price }}/{{ 'dash.day' | t }} • ₹{{ d.pass.plans.WEEK.price }}/{{ 'dash.week' | t }}</div>
+      <div class="plans muted">
+        @for (p of d.pass.planList; track p.key; let last = $last) {
+          ₹{{ p.price }}/{{ ('pass.short.' + p.key) | t }}@if (!last) { • }
+        }
+      </div>
 
       <!-- Stats -->
       <div class="stats">

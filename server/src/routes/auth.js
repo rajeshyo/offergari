@@ -6,6 +6,7 @@ const { startSession, endAllSessions, requireAuth } = require('../middleware/aut
 const { HttpError } = require('../utils/errors');
 const { VEHICLE_TYPES } = require('../utils/pricing');
 const { parseDataUrl } = require('../utils/image');
+const referrals = require('../services/referrals');
 
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -32,7 +33,11 @@ router.post('/register', limiter, async (req, res) => {
   if (accept !== undefined && accept !== true) throw new HttpError(400, 'Please tick "I agree" to the Terms & Conditions');
   if (await User.exists({ phone })) throw new HttpError(409, 'This number is already registered. Please login.');
 
+  // Optional friend's referral code (same role only). A wrong code is an error so the user can fix it.
+  const referrer = await referrals.findReferrer(req.body?.referralCode, role);
+
   const doc = { name: String(name).trim(), phone, password: String(password), role };
+  if (referrer) Object.assign(doc, { referredBy: referrer._id, referralState: 'PENDING' });
   if (accept === true) Object.assign(doc, { termsAcceptedAt: new Date(), termsVersion: String(req.body?.termsVersion || '').slice(0, 20) });
   if (role === 'DRIVER') {
     if (!VEHICLE_TYPES.includes(vehicleType)) throw new HttpError(400, 'Select your vehicle type');
@@ -47,6 +52,8 @@ router.post('/register', limiter, async (req, res) => {
     });
   }
   const user = await User.create(doc);
+  await referrals.ensureCode(user).catch(() => null);
+  if (referrer) referrals.onJoined(referrer, user).catch(() => null);
   res.status(201).json({ token: await startSession(user), user: user.toPublic() });
 });
 

@@ -8,6 +8,7 @@ import { Role, User, VehicleType } from './models';
 import { PushService } from './push.service';
 import { SessionStore } from './session.store';
 import { SocketService } from './socket.service';
+import { WebPushService } from './web-push.service';
 
 export interface RegisterInput {
   name: string;
@@ -19,6 +20,7 @@ export interface RegisterInput {
   upiId?: string;
   acceptTerms?: boolean;
   termsVersion?: string;
+  referralCode?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -30,6 +32,7 @@ export class AuthService {
   private router = inject(Router);
   private alerts = inject(AlertController);
   private i18n = inject(I18nService);
+  private webPush = inject(WebPushService);
   private kicking = false;
 
   constructor() {
@@ -62,6 +65,7 @@ export class AuthService {
     if (!token) return;
     this.socket.connect(token);
     void this.push.register();
+    this.webPush.resubscribe();
     try {
       await this.refreshMe();
     } catch (e: any) {
@@ -96,6 +100,7 @@ export class AuthService {
     await this.session.set(token, user);
     this.socket.connect(token);
     void this.push.register(); // uploads fcmToken on login
+    this.webPush.resubscribe(); // website: browser notifications for this account
     return user;
   }
 
@@ -113,6 +118,7 @@ export class AuthService {
     if (this.session.role() === 'DRIVER' && this.session.user()?.isOnline) {
       await this.socket.emit('driver_status_update', { isOnline: false }).catch(() => undefined);
     }
+    await this.webPush.forget();
     await this.clearLocal();
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }

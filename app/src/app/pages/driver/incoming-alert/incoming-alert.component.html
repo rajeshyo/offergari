@@ -1,5 +1,8 @@
 <ion-content [fullscreen]="true">
-  <div class="screen">
+  <div class="screen" [class.vip]="alert.riderVip">
+    @if (alert.riderVip) {
+      <div class="vip-ribbon" data-test="vip-ribbon">👑 {{ 'alert.vip' | t }}</div>
+    }
     <div class="head">
       <span class="badge">{{ alert.serviceType === 'PARCEL' ? '📦' : '🔔' }} {{ (alert.serviceType === 'PARCEL' ? 'parcel.newJob' : 'alert.newRide') | t }}</span>
       <button class="x" (click)="skip()" aria-label="Skip"><ion-icon name="close-outline"></ion-icon></button>
@@ -59,7 +62,7 @@
           <span class="zone">{{ alert.drop.zone | zone }}</span>
         </div>
       </div>
-      <div class="trip">🛣️ {{ alert.distanceKm }} km {{ 'alert.trip' | t }} • 👤 {{ alert.riderName }} <ion-icon name="star"></ion-icon> {{ alert.riderRating }}</div>
+      <div class="trip">🛣️ {{ alert.distanceKm }} km {{ 'alert.trip' | t }} • 👤 {{ alert.riderName }}@if (alert.riderVip) { <b class="vip-tag">👑 VIP</b> } <ion-icon name="star"></ion-icon> {{ alert.riderRating }}</div>
     </div>
 
     <div class="spacer"></div>

@@ -37,11 +37,14 @@ async function refreshStatus(driverId) {
 /** Admin approves: every document approved, driver can now go online. */
 async function approveDriver(driverId) {
   await DriverDocument.updateMany({ driverId }, { $set: { status: 'APPROVED', note: '', reviewedAt: new Date() } });
-  return User.findOneAndUpdate(
+  const d = await User.findOneAndUpdate(
     { _id: driverId, role: 'DRIVER' },
     { $set: { isVerified: true, verificationStatus: 'APPROVED', verificationNote: '' } },
     { new: true }
   );
+  // A referred driver who already has 3 trips now earns the referrer's reward.
+  if (d) require('./referrals').checkDriver(d._id).catch(() => null);
+  return d;
 }
 
 /**

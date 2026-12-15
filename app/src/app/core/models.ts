@@ -202,6 +202,8 @@ export interface RideAlert {
   distanceToPickupKm: number | null;
   riderName: string;
   riderRating: number;
+  /** Rider earned VIP by referring friends: highlight the card. */
+  riderVip?: boolean;
   alertExpiresAt: string;
   searchExpiresAt?: string;
   serviceType?: ServiceType;

@@ -12,6 +12,8 @@ const settingSchema = new mongoose.Schema(
     supportWhatsApp: { type: String, trim: true, default: '' },
     landmarkImport: { type: String, default: '' }, // hash of the bundled landmark lists last imported (key "landmark-import")
     bannerSeed: { type: String, default: '' }, // version of the bundled demo banners already added (key "banner-seed")
+    pricing: { type: mongoose.Schema.Types.Mixed }, // admin prices (key "pricing"), see services/pricingConfig.js
+    webPush: { type: mongoose.Schema.Types.Mixed }, // generated VAPID keys (key "web-push"), see services/webPush.js
   },
   { timestamps: true }
 );

@@ -12,4 +12,5 @@ module.exports = {
   RideFeedback: require('./RideFeedback'),
   TripLog: require('./TripLog'),
   AdBanner: require('./AdBanner'),
+  Coupon: require('./Coupon'),
 };

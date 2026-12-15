@@ -28,6 +28,7 @@ const DRIVER_PUBLIC = 'name phone rating totalRides vehicleType vehicleNumber up
 const RIDER_PUBLIC = 'name phone rating totalRides photoUrl';
 
 const stops = require('./stops');
+const referrals = require('./referrals');
 const outstation = require('./outstation');
 const { OUTSTATION_TYPES } = require('../utils/pricing');
 const randomPin = () => crypto.randomInt(1000, 10000);
@@ -538,6 +539,12 @@ async function completeRide(actor, { rideId }) {
   await User.updateMany({ _id: { $in: [ride.riderId, ride.driverId] } }, { $inc: { totalRides: 1 } });
   await broadcastStatus(ride);
   await tripLog.record(ride);
+  // Referral rewards (driver: approved + 3 trips; rider: first trip) and ride-count coupons.
+  referrals.checkDriver(ride.driverId).catch(() => null);
+  referrals.checkRider(ride.riderId).catch(() => null);
+  User.findById(ride.riderId).select('totalRides').lean()
+    .then((r) => r && require('./coupons').notifyUnlocked(ride.riderId, 'RIDES', r.totalRides || 0))
+    .catch(() => null);
   if (actor.role === 'DRIVER') {
     const fare = ride.finalAgreedFare ?? ride.offeredFare;
     User.findById(ride.riderId)
@@ -604,6 +611,17 @@ async function cancelRide(actor, { rideId, reason = '' }) {
   );
   if (!cancelled) throw new HttpError(409, 'Ride status changed, please refresh');
 
+  // A free late-cancel earned by referring friends is used up instead of the fee.
+  let waiverUsed = false;
+  if (penalty) {
+    const w = await User.updateOne({ _id: cancelled.riderId, cancelWaivers: { $gt: 0 } }, { $inc: { cancelWaivers: -1 } });
+    if (w.modifiedCount) {
+      waiverUsed = true;
+      penalty = false;
+      await Ride.updateOne({ _id: cancelled._id }, { $set: { penaltyApplied: false } });
+      cancelled.penaltyApplied = false;
+    }
+  }
   if (penalty) {
     const driver = await User.findById(cancelled.driverId);
     await User.updateOne(
@@ -644,7 +662,7 @@ async function cancelRide(actor, { rideId, reason = '' }) {
   }
   await tripLog.record(cancelled);
   history.pruneAfter(cancelled);
-  return { ride: actor.role === 'DRIVER' ? await driverView(cancelled) : await riderView(cancelled), penalty };
+  return { ride: actor.role === 'DRIVER' ? await driverView(cancelled) : await riderView(cancelled), penalty, waiverUsed };
 }
 
 /**
@@ -796,7 +814,7 @@ async function dispatchDueScheduled() {
 async function redispatchOpenSearches() {
   const open = await Ride.find({ status: 'BIDDING', searchExpiresAt: { $gt: new Date() }, dispatchedAt: { $ne: null } }).limit(50);
   for (const ride of open) {
-    const rider = await User.findById(ride.riderId).select('name rating');
+    const rider = await User.findById(ride.riderId).select('name rating vipUntil');
     await dispatch.dispatchRide(ride, rider).catch(() => 0);
   }
 }

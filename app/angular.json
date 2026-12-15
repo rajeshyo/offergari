@@ -36,6 +36,11 @@
                 "glob": "**/*",
                 "input": "src/assets",
                 "output": "assets"
+              },
+              {
+                "glob": "push-sw.js",
+                "input": "src",
+                "output": "/"
               }
             ],
             "styles": [

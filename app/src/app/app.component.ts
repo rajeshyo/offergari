@@ -8,6 +8,7 @@ import { AuthService } from './core/auth.service';
 import { ConfigService } from './core/config.service';
 import { I18nService } from './core/i18n.service';
 import { PushService } from './core/push.service';
+import { WebPushService } from './core/web-push.service';
 import { SessionStore } from './core/session.store';
 import { SplashComponent } from './shared/splash.component';
 import { AppUpdateService } from './core/app-update.service';
@@ -32,6 +33,7 @@ const SPLASH_MS = 1500;
 export class AppComponent implements OnInit {
   private auth = inject(AuthService);
   private push = inject(PushService);
+  private webPush = inject(WebPushService);
   private i18n = inject(I18nService);
   private config = inject(ConfigService);
   private session = inject(SessionStore);
@@ -53,6 +55,7 @@ export class AppComponent implements OnInit {
     await Promise.all([this.i18n.load(), this.push.init().catch((e) => console.warn(e))]);
     await Promise.all([this.auth.restore(), this.config.load()]);
     void this.update.init();
+    this.webPush.init();
 
     setTimeout(async () => {
       this.booting.set(false);

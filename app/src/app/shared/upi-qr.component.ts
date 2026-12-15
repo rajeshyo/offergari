@@ -9,7 +9,7 @@ import { UPI_ID_RE, upiLink } from '../core/util';
 import { KNOWN_UPI_APPS, UpiResult, installedUpiApps, payWithUpi, upiRef } from '../core/upi-pay';
 
 /** Copy text even where navigator.clipboard is unavailable (plain-http WebView). */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);

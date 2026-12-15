@@ -29,3 +29,24 @@ ion-content { --background: #0b1220; }
 
 .tags .parcel { background: rgba(249, 115, 22, .2) !important; color: #fdba74 !important; }
 .tags .sched { background: rgba(99, 102, 241, .2) !important; color: #c7d2fe !important; }
+
+/* VIP rider (earned by referring friends): gold frame + ribbon */
+.screen.vip {
+  box-shadow: inset 0 0 0 3px #facc15;
+  background-image: linear-gradient(180deg, rgba(250, 204, 21, 0.14), transparent 40%);
+}
+.vip-ribbon {
+  align-self: center;
+  background: linear-gradient(90deg, #eab308, #facc15, #eab308);
+  color: #111827;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  box-shadow: 0 2px 10px rgba(250, 204, 21, 0.4);
+}
+.vip-tag {
+  color: #facc15;
+  font-weight: 900;
+}

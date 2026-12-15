@@ -1,3 +1,4 @@
+import { WebPushStripComponent } from '../../../shared/web-push-strip.component';
 import { AppDownloadComponent } from '../../../shared/app-download.component';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,6 +19,7 @@ import {
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
+  giftOutline,
   addCircleOutline,
   addOutline,
   calendarOutline,
@@ -84,7 +86,7 @@ const localInput = (d: Date) => {
   selector: 'app-rider-home',
   standalone: true,
   imports: [
-    AdBannersComponent,
+    WebPushStripComponent, AdBannersComponent,
     MiniMapComponent,
     FormsModule,
     VehicleIconComponent,
@@ -189,6 +191,7 @@ export class RiderHomePage {
 
   constructor() {
     addIcons({
+      giftOutline,
       locateOutline,
       searchOutline,
       chevronForwardOutline,
@@ -604,6 +607,7 @@ export class RiderHomePage {
       buttons: [
         { text: this.i18n.t('menu.profile'), icon: 'person-circle-outline', handler: () => void this.router.navigateByUrl('/rider/profile') },
         { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/rider/history') },
+        { text: '🎁 ' + this.i18n.t('menu.refer'), icon: 'gift-outline', handler: () => void this.router.navigateByUrl('/rider/refer') },
         { text: this.i18n.t('menu.addPlace'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },

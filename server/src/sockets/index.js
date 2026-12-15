@@ -27,6 +27,8 @@ const { userFromToken, SINGLE_DEVICE_ROLES } = require('../middleware/auth');
 const rides = require('../services/rideService');
 const dispatch = require('../services/dispatch');
 const { User, Ride } = require('../models');
+const passes = require('../services/passes');
+const { notifyUser } = require('../services/notify');
 const { haversineKm, round } = require('../utils/geo');
 const { HttpError } = require('../utils/errors');
 
@@ -66,6 +68,13 @@ async function driverStatusUpdate(driver, { lat, lng, isOnline }) {
   const goingOnline = isOnline === true && !driver.isOnline;
   if (isOnline === true) {
     if (!driver.isVerified) throw new HttpError(403, 'Awaiting admin verification', 'NOT_VERIFIED');
+    // No pass running but a 4-hour shift pass is waiting: its 4 hours start now.
+    const started = await passes.startShiftIfNeeded(driver);
+    if (started) {
+      driver.passExpiryDate = started.passExpiryDate;
+      const end = started.passExpiryDate.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+      notifyUser(started, { type: 'SHIFT_STARTED', en: ['🎟️ 4-hour shift started', `Your shift pass runs until ${end}.`], bn: ['🎟️ ৪ ঘণ্টার শিফট শুরু', `আপনার শিফট পাস ${end} পর্যন্ত চলবে।`] });
+    }
     if (!driver.passExpiryDate || driver.passExpiryDate.getTime() < Date.now()) {
       throw new HttpError(402, 'Subscription pass expired. Recharge to go online.', 'PASS_EXPIRED');
     }

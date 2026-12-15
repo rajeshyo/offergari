@@ -51,6 +51,26 @@ const userSchema = new mongoose.Schema(
     locationUpdatedAt: Date,
     assignedRouteId: { type: mongoose.Schema.Types.ObjectId, ref: 'Route', default: null },
     passExpiryDate: Date, // free trial on signup (FREE_TRIAL_DAYS, default 15), extended by paid passes
+    // Approved 4-hour shift passes not started yet: one starts when the driver goes online without a pass.
+    shiftPasses: { type: Number, default: 0 },
+
+    // ---- Referrals (riders and drivers; a code works for the same role) ----
+    referralCode: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    // PENDING until the friend qualifies (driver: approved + 3 trips; rider: first trip), then REWARDED
+    referralState: { type: String, enum: ['PENDING', 'REWARDED'], default: undefined },
+    referralRewardedAt: { type: Date, default: null },
+    referralBonusMonths: { type: [String], default: undefined }, // 'YYYY-MM' months a driver got the 7-friend bonus
+    // Rider rewards
+    cancelWaivers: { type: Number, default: 0 }, // free late-cancellations left
+    vipUntil: { type: Date, default: null }, // VIP Rider badge (highlighted on driver screens)
+
+    // Browser (website) push subscriptions
+    webPushSubs: {
+      type: [new mongoose.Schema({ endpoint: String, keys: { p256dh: String, auth: String }, at: Date }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
   },
   { timestamps: true }
 );

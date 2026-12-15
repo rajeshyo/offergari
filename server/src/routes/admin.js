@@ -2,7 +2,10 @@
 const express = require('express');
 const { User, Ride, Landmark, Route, PassRequest, DriverDocument, VehicleChangeRequest, PlaceRequest } = require('../models');
 const { emitToUser } = require('../sockets/io');
-const { sendPush } = require('../services/notify');
+const { sendPush, notifyUser } = require('../services/notify');
+const passes = require('../services/passes');
+const pricingConfig = require('../services/pricingConfig');
+const referrals = require('../services/referrals');
 const verification = require('../services/verification');
 const tripLog = require('../services/tripLog');
 const { getSettings, updateSettings } = require('../services/settings');
@@ -13,7 +16,7 @@ const { getIO } = require('../sockets/io');
 const config = require('../config');
 const rides = require('../services/rideService');
 const releases = require('../services/appRelease');
-const { AppRelease, RideFeedback, AdBanner } = require('../models');
+const { AppRelease, RideFeedback, AdBanner, Coupon } = require('../models');
 const { parseDataUrl } = require('../utils/image');
 const banners = require('./banners');
 
@@ -25,14 +28,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const truthy = (v) => v === true || ['1', 'true', 'yes', 'y'].includes(String(v).trim().toLowerCase());
 
 /** Extend a driver's pass from max(now, current expiry). */
-async function extendPass(driverId, days) {
-  const d = await User.findOne({ _id: driverId, role: 'DRIVER' });
-  if (!d) throw new HttpError(404, 'Driver not found');
-  const from = Math.max(Date.now(), d.passExpiryDate?.getTime() || 0);
-  d.passExpiryDate = new Date(from + days * DAY);
-  await d.save();
-  return d;
-}
+const extendPass = (driverId, days) => passes.extendDays(driverId, days);
 
 /* ------------------------------- Stats ------------------------------- */
 
@@ -472,7 +468,11 @@ router.post('/pass-requests/:id/approve', async (req, res) => {
     { new: true }
   );
   if (!pr) throw new HttpError(409, 'Request already reviewed');
-  const d = await extendPass(pr.driverId, config.passPlans[pr.plan].days);
+  const d = await passes.grant(pr.driverId, pr.plan);
+  const k = pricingConfig.PASS_KINDS[pr.plan];
+  notifyUser(d, pr.plan === 'SHIFT4'
+    ? { type: 'PASS_APPROVED', en: ['✅ 4-hour shift pass approved', 'The 4 hours start when you go online.'], bn: ['✅ ৪ ঘণ্টার শিফট পাস অনুমোদিত', 'অনলাইন হলেই ৪ ঘণ্টা শুরু হবে।'] }
+    : { type: 'PASS_APPROVED', en: [`✅ ${k.label} approved`, 'Your pass is active. Go online to get rides.'], bn: [`✅ ${k.bn} অনুমোদিত`, 'আপনার পাস চালু। রাইড পেতে অনলাইন হন।'] });
   res.json({ request: pr, driver: d.toPublic() });
 });
 
@@ -483,6 +483,7 @@ router.post('/pass-requests/:id/reject', async (req, res) => {
     { new: true }
   );
   if (!pr) throw new HttpError(409, 'Request already reviewed');
+  notifyUser(pr.driverId, { type: 'PASS_REJECTED', en: ['❌ Recharge not approved', `We could not find payment for UTR ${pr.utr}. Check the ID and try again.`], bn: ['❌ রিচার্জ অনুমোদিত হয়নি', `UTR ${pr.utr}-এর পেমেন্ট পাওয়া যায়নি। আইডি দেখে আবার চেষ্টা করুন।`] });
   res.json({ request: pr });
 });
 
@@ -672,6 +673,82 @@ router.get('/rides', async (req, res) => {
 
 router.post('/rides/:id/cancel', async (req, res) => {
   res.json(await rides.cancelRide(req.user, { rideId: req.params.id, reason: req.body?.reason || 'Cancelled by admin' }));
+});
+
+/* ------------------------- Prices (pass chart + fares) ------------------------- */
+
+/** GET /api/admin/pricing — pass prices per vehicle group, city fares and outstation rates. */
+router.get('/pricing', async (_req, res) => {
+  res.json({
+    pricing: await pricingConfig.getPricing(),
+    groups: pricingConfig.PASS_GROUPS,
+    kinds: pricingConfig.PASS_KINDS,
+    defaults: { passPrices: pricingConfig.DEFAULT_PASS_PRICES },
+  });
+});
+
+/** PUT /api/admin/pricing  { passPrices?, cityRates?, outstation? } — new prices apply to every driver at once. */
+router.put('/pricing', async (req, res) => {
+  res.json({ pricing: await pricingConfig.updatePricing(req.body || {}) });
+});
+
+router.post('/pricing/reset', async (_req, res) => {
+  res.json({ pricing: await pricingConfig.resetPricing() });
+});
+
+/* ------------------------------ Referrals ------------------------------ */
+
+/** GET /api/admin/referrals?role=DRIVER|RIDER — who referred whom, and reward state. */
+router.get('/referrals', async (req, res) => {
+  const filter = { referredBy: { $ne: null } };
+  if (['DRIVER', 'RIDER'].includes(req.query.role)) filter.role = req.query.role;
+  const items = await User.find(filter)
+    .select('name phone role isVerified verificationStatus totalRides referralState referralRewardedAt referredBy createdAt')
+    .populate('referredBy', 'name phone role referralCode cancelWaivers vipUntil')
+    .sort({ createdAt: -1 })
+    .limit(500)
+    .lean();
+  const { start } = referrals.istMonth();
+  const top = await User.aggregate([
+    { $match: { referredBy: { $ne: null }, referralState: 'REWARDED', referralRewardedAt: { $gte: start } } },
+    { $group: { _id: '$referredBy', count: { $sum: 1 } } },
+    { $sort: { count: -1 } },
+    { $limit: 10 },
+    { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'u' } },
+    { $unwind: '$u' },
+    { $project: { count: 1, name: '$u.name', phone: '$u.phone', role: '$u.role', referralCode: '$u.referralCode' } },
+  ]);
+  res.json({ items, topThisMonth: top, rules: referrals.RULES });
+});
+
+/* ---------------------------- Partner coupons ---------------------------- */
+
+const couponFields = (b = {}) => {
+  const out = {};
+  for (const k of ['partner', 'title', 'details', 'code']) if (b[k] !== undefined) out[k] = String(b[k]).trim();
+  if (b.unlockType !== undefined) out.unlockType = b.unlockType;
+  if (b.unlockCount !== undefined) out.unlockCount = Math.max(0, Math.round(Number(b.unlockCount) || 0));
+  if (b.validUntil !== undefined) out.validUntil = b.validUntil ? new Date(b.validUntil) : null;
+  if (b.isActive !== undefined) out.isActive = truthy(b.isActive);
+  if (b.sortOrder !== undefined) out.sortOrder = Number(b.sortOrder) || 0;
+  if (out.validUntil && Number.isNaN(out.validUntil.getTime())) throw new HttpError(400, 'Invalid valid-until date');
+  return out;
+};
+
+router.get('/coupons', async (_req, res) => {
+  res.json({ items: await Coupon.find().sort({ sortOrder: 1, createdAt: -1 }).lean() });
+});
+router.post('/coupons', async (req, res) => {
+  res.status(201).json({ item: await Coupon.create(couponFields(req.body)) });
+});
+router.patch('/coupons/:id', async (req, res) => {
+  const item = await Coupon.findByIdAndUpdate(req.params.id, { $set: couponFields(req.body) }, { new: true, runValidators: true });
+  if (!item) throw new HttpError(404, 'Coupon not found');
+  res.json({ item });
+});
+router.delete('/coupons/:id', async (req, res) => {
+  await Coupon.deleteOne({ _id: req.params.id });
+  res.json({ ok: true });
 });
 
 module.exports = router;

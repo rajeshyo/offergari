@@ -61,6 +61,10 @@ function createApp() {
   app.use('/api/drivers', require('./routes/drivers'));
   app.use('/api/riders', require('./routes/riders'));
   app.use('/api/admin', require('./routes/admin'));
+  const rewards = require('./routes/rewards');
+  app.use('/api/push', rewards.push);
+  app.use('/api/referrals', rewards.refs);
+  app.use('/api/coupons', rewards.coup);
 
   // Admin panel static files (also deployable separately at admin.offergadi.in).
   app.use('/admin', express.static(path.join(__dirname, '..', '..', 'admin')));

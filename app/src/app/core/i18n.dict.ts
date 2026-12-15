@@ -3,6 +3,7 @@
  * Add new keys here; a missing Bengali string falls back to English.
  */
 import { EXTRA } from './i18n.extra';
+import { REWARDS } from './i18n.rewards';
 
 export const DICT: Record<string, { en: string; bn: string }> = {
   // ---- common ----
@@ -346,4 +347,5 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   'profile.rides': { en: "Rides", bn: "রাইড" },
   'profile.rating': { en: "Rating", bn: "রেটিং" },
   ...EXTRA,
+  ...REWARDS,
 };

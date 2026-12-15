@@ -113,6 +113,10 @@
       }
 
       @if (mode() === 'register') {
+        <label class="field">
+          <span>🎁 {{ 'refer.codeField' | t }}</span>
+          <ion-input name="refcode" [(ngModel)]="referralCode" [placeholder]="'refer.codePh' | t" autocapitalize="characters" maxlength="6"></ion-input>
+        </label>
         <div class="terms-box" [class.ok]="agree">
           <b>{{ 'terms.boxTitle' | t }}</b>
           <ul>
