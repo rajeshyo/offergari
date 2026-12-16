@@ -9,7 +9,13 @@
     </div>
 
     @if (!waitingUntil()) {
-      <og-countdown-bar [until]="alert.alertExpiresAt" [total]="config.config().driverAlertSec" [thick]="true" (expired)="onAlertTimeout()"></og-countdown-bar>
+      <og-countdown-bar [until]="alertUntil()" [total]="config.config().driverAlertSec" [thick]="true" (expired)="onAlertTimeout()"></og-countdown-bar>
+    }
+
+    @if (rejected(); as amt) {
+      <div class="rejected" data-test="alert-rejected">🙅 {{ 'alert.rejected' | t: { amount: amt, fare: fare() } }}</div>
+    } @else if (alert.again) {
+      <div class="again" data-test="alert-again">🔁 {{ 'alert.again' | t }}</div>
     }
 
     <div class="fare-box">

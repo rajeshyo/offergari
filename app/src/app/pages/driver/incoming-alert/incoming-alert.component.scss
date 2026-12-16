@@ -52,3 +52,6 @@ ion-content { --background: #0b1220; }
   color: #facc15;
   font-weight: 900;
 }
+
+.rejected { background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fecaca; border-radius: 14px; padding: 10px 12px; font-weight: 800; font-size: 14px; line-height: 1.35; }
+.again { background: rgba(250, 204, 21, 0.12); border: 1px solid #facc15; color: #fde68a; border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 13px; }

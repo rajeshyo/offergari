@@ -41,6 +41,16 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
   ride = signal<Ride | null>(null);
   bids = signal<CounterBid[]>([]);
   now = signal(Date.now());
+  /** Search ring right now: 1 km in the first minute, then 2 km, then 3 km. */
+  radiusKm = computed(() => {
+    const r = this.ride();
+    if (!r) return null;
+    const rings = this.config.config().searchRings;
+    if (!rings?.km?.length) return r.searchRadiusKm ?? null;
+    const start = new Date(r.dispatchedAt || r.createdAt || Date.now()).getTime();
+    const i = Math.min(rings.km.length - 1, Math.max(0, Math.floor((this.now() - start) / (rings.stepSec * 1000))));
+    return Math.max(rings.km[i], r.searchRadiusKm ?? 0);
+  });
   busy = signal<string | null>(null);
 
   liveBids = computed(() =>
@@ -162,8 +172,8 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
     this.leaving = true;
     const r = this.ride();
     const a = await this.alerts.create({
-      header: this.i18n.t('bidding.noDriversTitle'),
-      message: this.i18n.t('bidding.noDriversMsg'),
+      header: this.i18n.t(this.bids().length ? 'bidding.noDriversTitle' : 'search.noneTitle'),
+      message: this.i18n.t(this.bids().length ? 'bidding.noDriversMsg' : 'search.noneMsg'),
       backdropDismiss: false,
       buttons: [
         { text: this.i18n.t('common.back'), role: 'cancel' },
@@ -181,6 +191,7 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
           offeredFare: r.offeredFare + 10,
           paymentMode: r.paymentMode,
           landmarkNote: r.landmarkNote,
+          stops: (r.viaStops ?? []).map((s) => (s._id ? { id: s._id } : { lat: s.lat, lng: s.lng })),
         });
         // Ionic creates a fresh page instance for the new ride URL.
         await this.router.navigateByUrl(`/rider/bidding/${res.ride._id}`, { replaceUrl: true, state: { ride: res.ride } });

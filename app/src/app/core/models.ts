@@ -167,6 +167,8 @@ export interface Ride {
   paymentMode: PaymentMode;
   isNightSurge: boolean;
   searchExpiresAt?: string;
+  /** Current search ring (1 / 2 / 3 km) while BIDDING. */
+  searchRadiusKm?: number | null;
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
@@ -217,6 +219,10 @@ export interface RideAlert {
   riderVip?: boolean;
   alertExpiresAt: string;
   searchExpiresAt?: string;
+  /** Shown again after the rider said no to this driver's price. */
+  declinedAmount?: number | null;
+  /** Re-shown request (missed or declined earlier). */
+  again?: boolean;
   serviceType?: ServiceType;
   tripType?: TripType;
   outstation?: OutstationInfo | null;
@@ -240,6 +246,8 @@ export interface AppConfig {
   lateCancelMinutes: number;
   lateCancelPenalty: number;
   searchWindowSec: number;
+  /** Search widens through these radii, one step every stepSec. */
+  searchRings?: { km: number[]; stepSec: number };
   counterBidSec: number;
   driverAlertSec: number;
 }

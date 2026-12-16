@@ -45,6 +45,10 @@
         <div class="core">🛺</div>
       </div>
       <p class="hint">{{ 'bidding.searching' | t }}</p>
+      @if (radiusKm(); as km) {
+        <p class="hint radius" data-test="search-radius">📡 {{ 'search.radius' | t: { km: km } }}</p>
+        <p class="hint small">{{ 'search.rings' | t }}</p>
+      }
       <p class="hint small">{{ 'bidding.searchHint' | t }}</p>
     } @else {
       <div class="section-title">{{ 'bidding.offers' | t: { n: liveBids().length } }}</div>

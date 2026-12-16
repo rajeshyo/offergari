@@ -45,6 +45,10 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
   /** After a counter bid: waiting for the rider until this time. */
   waitingUntil = signal<string | null>(null);
   sentAmount = signal(0);
+  /** Countdown for this card (restarted when the rider says no to our price). */
+  alertUntil = signal('');
+  /** Price the rider said no to (shown as a hint to offer a better one). */
+  rejected = signal<number | null>(null);
 
   private subs = new Subscription();
   private closed = false;
@@ -55,6 +59,8 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.fare.set(this.alert.offeredFare);
+    this.alertUntil.set(this.alert.alertExpiresAt);
+    this.rejected.set(this.alert.declinedAmount ?? null);
     this.sound.start();
     const id = this.alert.rideId;
 
@@ -62,7 +68,17 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
       this.socket.on<{ rideId: string }>('ride_taken').subscribe((e) => e.rideId === id && this.close({ outcome: 'taken' }))
     );
     this.subs.add(
-      this.socket.on<{ rideId: string }>('bid_declined').subscribe((e) => e.rideId === id && this.close({ outcome: 'declined' }))
+      this.socket
+        .on<{ rideId: string; declinedAmount?: number | null; offeredFare?: number; alertExpiresAt?: string }>('bid_declined')
+        .subscribe((e) => {
+          if (e.rideId !== id) return;
+          // Keep the card open: the driver can offer a better price or accept the rider's fare.
+          this.waitingUntil.set(null);
+          this.rejected.set(e.declinedAmount ?? this.sentAmount());
+          if (e.offeredFare) this.fare.set(e.offeredFare);
+          this.alertUntil.set(e.alertExpiresAt || this.freshUntil());
+          this.sound.start();
+        })
     );
     this.subs.add(
       this.socket.on<{ rideId: string; offeredFare: number }>('ride_updated').subscribe((e) => {
@@ -89,6 +105,11 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
   /** Counter-bid wait ran out: let the driver try again or close. */
   onBidTimeout() {
     this.waitingUntil.set(null);
+    this.alertUntil.set(this.freshUntil());
+  }
+
+  private freshUntil(): string {
+    return new Date(Date.now() + this.config.config().driverAlertSec * 1000).toISOString();
   }
 
   async accept() {
@@ -113,6 +134,7 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
       });
       this.sound.stop();
       this.sentAmount.set(res.bid.amount);
+      this.rejected.set(null);
       this.waitingUntil.set(res.bid.expiresAt);
     } catch (e: any) {
       await this.ui.error(e);

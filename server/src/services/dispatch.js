@@ -16,6 +16,28 @@ const { rideAlertData } = require('./rideAlertPush');
 
 const ACTIVE = Ride.ACTIVE_STATUSES;
 
+/**
+ * Search radius right now for a live request: 1 km in the first minute, then 2 km, then 3 km
+ * (never above DISPATCH_RADIUS_KM).
+ */
+function searchRadiusKm(ride, now = Date.now()) {
+  const start = new Date(ride.dispatchedAt || ride.createdAt || now).getTime();
+  const step = Math.max(1, config.searchRingSec) * 1000;
+  const rings = config.searchRingsKm;
+  const i = Math.min(rings.length - 1, Math.max(0, Math.floor((now - start) / step)));
+  return Math.min(rings[i], config.dispatchRadiusKm);
+}
+
+/** rideId:driverId -> last time this driver was alerted for this ride (to re-show missed requests). */
+const lastAlert = new Map();
+function markAlerted(rideId, driverId, at = Date.now()) {
+  lastAlert.set(String(rideId) + ':' + String(driverId), at);
+  if (lastAlert.size > 20000) {
+    const cut = Date.now() - 30 * 60 * 1000;
+    for (const [k, t] of lastAlert) if (t < cut) lastAlert.delete(k);
+  }
+}
+
 /** Set of driver ids currently on an accepted / arrived / in-progress trip. */
 async function busyDriverIds() {
   const ids = await Ride.distinct('driverId', { status: { $in: ACTIVE }, driverId: { $ne: null } });
@@ -75,6 +97,7 @@ async function findEligibleDrivers(ride) {
 
   let candidates = [];
   let byRoute = false;
+  let radius = config.dispatchRadiusKm;
   if (ride.vehicleType === 'TOTO_SHARING') {
     const routeIds = await routesServing(pickup._id, ride.dropLandmark._id);
     if (routeIds.length) {
@@ -83,7 +106,8 @@ async function findEligibleDrivers(ride) {
     }
   }
   if (!byRoute) {
-    const box = boundingBox(pickup.lat, pickup.lng, config.dispatchRadiusKm);
+    radius = searchRadiusKm(ride);
+    const box = boundingBox(pickup.lat, pickup.lng, radius);
     candidates = await User.find({
       ...base,
       currentLat: { $gte: box.minLat, $lte: box.maxLat },
@@ -99,7 +123,7 @@ async function findEligibleDrivers(ride) {
       distanceToPickupKm:
         d.currentLat != null ? round(haversineKm(d.currentLat, d.currentLng, pickup.lat, pickup.lng), 1) : null,
     }))
-    .filter((x) => byRoute || (x.distanceToPickupKm != null && x.distanceToPickupKm <= config.dispatchRadiusKm))
+    .filter((x) => byRoute || (x.distanceToPickupKm != null && x.distanceToPickupKm <= radius))
     .filter((x) => byRoute || alongTheWay(x.driver, ride, x.distanceToPickupKm))
     .sort((a, b) => (a.distanceToPickupKm ?? 99) - (b.distanceToPickupKm ?? 99));
 }
@@ -135,8 +159,9 @@ function alertPayload(ride, rider, distanceToPickupKm) {
 }
 
 /** Socket.IO alert + high-priority FCM push to one driver. */
-function alertDriver(driver, ride, rider, distanceToPickupKm) {
-  const payload = alertPayload(ride, rider, distanceToPickupKm);
+function alertDriver(driver, ride, rider, distanceToPickupKm, extra = null) {
+  const payload = { ...alertPayload(ride, rider, distanceToPickupKm), ...(extra || {}) };
+  markAlerted(ride._id, driver._id);
   emitToUser(driver._id, 'incoming_ride_alert', payload);
   sendPush(driver, { data: rideAlertData(payload), dataOnly: true, ttlSec: config.driverAlertSec });
   return payload;
@@ -151,6 +176,19 @@ async function dispatchRide(ride, rider) {
   const already = new Set((ride.notifiedDriverIds || []).map(String));
   const fresh = eligible.filter((e) => !already.has(e.driver._id.toString()));
   for (const { driver, distanceToPickupKm } of fresh) alertDriver(driver, ride, rider, distanceToPickupKm);
+
+  // Drivers who saw it earlier but let it time out get it again (until someone takes the ride).
+  // Not those waiting on their own counter offer, and not those who tapped "skip".
+  const now = Date.now();
+  const waiting = new Set(
+    (ride.bids || []).filter((b) => b.status === 'PENDING' && (!b.expiresAt || new Date(b.expiresAt).getTime() > now)).map((b) => String(b.driverId))
+  );
+  for (const { driver, distanceToPickupKm } of eligible) {
+    const id = driver._id.toString();
+    if (!already.has(id) || waiting.has(id)) continue;
+    const last = lastAlert.get(ride._id.toString() + ':' + id) || 0;
+    if (now - last >= config.realertSec * 1000) alertDriver(driver, ride, rider, distanceToPickupKm, { again: true });
+  }
   if (fresh.length) {
     await Ride.updateOne(
       { _id: ride._id },
@@ -189,4 +227,4 @@ async function openRidesForDriver(driver) {
   return out.sort((a, b) => vip(b) - vip(a));
 }
 
-module.exports = { alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };
+module.exports = { searchRadiusKm, markAlerted, alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };

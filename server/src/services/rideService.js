@@ -103,6 +103,7 @@ const baseRide = (ride) => ({
   paymentMode: ride.paymentMode,
   isNightSurge: ride.isNightSurge,
   searchExpiresAt: ride.searchExpiresAt,
+  searchRadiusKm: ride.status === 'BIDDING' ? dispatch.searchRadiusKm(ride) : null,
   acceptedAt: ride.acceptedAt,
   arrivedAt: ride.arrivedAt,
   startedAt: ride.startedAt,
@@ -301,7 +302,7 @@ async function createRide(rider, input) {
   return { ride: await riderView(ride), driversAlerted };
 }
 
-/** Rider raises the offer (+₹10 boost). Resets the 90s search window and re-alerts drivers. */
+/** Rider raises the offer (+₹10 boost) and re-alerts drivers. The 5-minute search limit stays. */
 async function boostRide(rider, { rideId, amount = 10 }) {
   assertRole(rider, 'RIDER');
   const inc = Math.max(5, Math.min(100, Math.round(Number(amount) || 10)));
@@ -309,7 +310,6 @@ async function boostRide(rider, { rideId, amount = 10 }) {
     { _id: rideId, riderId: rider._id, status: 'BIDDING' },
     {
       $inc: { offeredFare: inc },
-      $set: { searchExpiresAt: new Date(Date.now() + config.searchWindowSec * 1000) },
     },
     { new: true }
   );
@@ -476,7 +476,23 @@ async function declineBid(rider, { rideId, driverId }) {
     { new: true, arrayFilters: [{ 'b.driverId': driverId, 'b.status': 'PENDING' }] }
   );
   if (!ride) throw new HttpError(409, 'This ride is no longer searching');
-  emitToUser(driverId, 'bid_declined', { rideId: ride._id.toString() });
+  const bid = ride.bids.find((b) => String(b.driverId) === String(driverId) && b.status === 'DECLINED');
+  const declinedAmount = bid ? bid.amount : null;
+  emitToUser(driverId, 'bid_declined', {
+    rideId: ride._id.toString(),
+    declinedAmount,
+    offeredFare: ride.offeredFare,
+    alertExpiresAt: new Date(Date.now() + config.driverAlertSec * 1000).toISOString(),
+  });
+  // Show the request to that driver again: "rider said no to ₹X, make a better price or accept ₹Y".
+  const driver = await User.findById(driverId);
+  if (driver && driver.isOnline && !driver.isBlocked && !(await activeRideFor(driver))) {
+    const d =
+      driver.currentLat != null
+        ? round(haversineKm(driver.currentLat, driver.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng), 1)
+        : null;
+    dispatch.alertDriver(driver, ride, rider, d, { declinedAmount, again: true });
+  }
   return { ok: true };
 }
 
@@ -853,7 +869,7 @@ async function dispatchDueScheduled() {
 
 /** Retry dispatch for live searches so drivers who come online later still see them. */
 async function redispatchOpenSearches() {
-  const open = await Ride.find({ status: 'BIDDING', searchExpiresAt: { $gt: new Date() }, dispatchedAt: { $ne: null } }).limit(50);
+  const open = await Ride.find({ status: 'BIDDING', searchExpiresAt: { $gt: new Date() } }).limit(100);
   for (const ride of open) {
     const rider = await User.findById(ride.riderId).select('name rating vipUntil');
     await dispatch.dispatchRide(ride, rider).catch(() => 0);

@@ -28,14 +28,14 @@ async function start() {
   const server = http.createServer(app);
   initSockets(server, corsOrigin);
 
-  // Expire ride searches whose 90-second window ran out.
+  // Expire ride searches whose 5-minute window ran out.
   const sweeper = setInterval(() => rides.expireStaleSearches().catch((e) => console.error('[sweeper]', e)), 5000);
   // Start searching for scheduled rides ~10 minutes before their time; re-alert long searches.
-  let tick = 0;
   const scheduler = setInterval(() => {
     rides.dispatchDueScheduled().catch((e) => console.error('[scheduler]', e));
-    if (++tick % 2 === 0) rides.redispatchOpenSearches().catch((e) => console.error('[redispatch]', e));
   }, 30000);
+  // Widen live searches 1 km -> 2 km -> 3 km and re-show missed requests to drivers.
+  const redispatcher = setInterval(() => rides.redispatchOpenSearches().catch((e) => console.error('[redispatch]', e)), 10000);
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
@@ -54,6 +54,7 @@ async function start() {
   const shutdown = () => {
     clearInterval(sweeper);
     clearInterval(scheduler);
+    clearInterval(redispatcher);
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

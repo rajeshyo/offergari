@@ -10,8 +10,9 @@ const DEFAULTS: AppConfig = {
   bidFloorRatio: 0.85,
   lateCancelMinutes: 5,
   lateCancelPenalty: 30,
-  searchWindowSec: 90,
-  counterBidSec: 20,
+  searchWindowSec: 300,
+  searchRings: { km: [1, 2, 3], stepSec: 60 },
+  counterBidSec: 60,
   driverAlertSec: 25,
 };
 

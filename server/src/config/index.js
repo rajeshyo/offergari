@@ -14,8 +14,14 @@ module.exports = {
   corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 
   dispatchRadiusKm: num(process.env.DISPATCH_RADIUS_KM, 3),
-  searchWindowSec: num(process.env.SEARCH_WINDOW_SECONDS, 90),
-  counterBidSec: num(process.env.COUNTER_BID_SECONDS, 20),
+  // A request searches for up to 5 min, widening 1 km -> 2 km -> 3 km (one ring per minute).
+  searchWindowSec: num(process.env.SEARCH_TOTAL_SECONDS, 300),
+  searchRingsKm: [1, 2, 3],
+  searchRingSec: num(process.env.SEARCH_RING_SECONDS, 60),
+  // A driver's counter offer waits up to 1 min for the rider.
+  counterBidSec: num(process.env.COUNTER_OFFER_SECONDS, 60),
+  // A driver who let a request time out sees it again after this long.
+  realertSec: num(process.env.REALERT_SECONDS, 60),
   driverAlertSec: num(process.env.DRIVER_ALERT_SECONDS, 25),
   lateCancelMinutes: num(process.env.LATE_CANCEL_MINUTES, 5),
   lateCancelPenalty: num(process.env.LATE_CANCEL_PENALTY, 30),

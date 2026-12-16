@@ -33,6 +33,8 @@ export class RideAlertService {
   private queue: RideAlert[] = [];
   private seen = new Set<string>();
   private showing = false;
+  /** Ride id of the card on screen (its own updates go to the card, not a second popup). */
+  private showingId: string | null = null;
   private onTrip = false;
   private subs: Subscription | null = null;
 
@@ -78,6 +80,7 @@ export class RideAlertService {
   private enqueue(a: RideAlert, fromFetch = false): void {
     if (this.onTrip || this.session.role() !== 'DRIVER') return;
     if (fromFetch && this.seen.has(a.rideId)) return;
+    if (this.showingId === a.rideId) return;
     if (this.queue.some((q) => q.rideId === a.rideId)) return;
     this.seen.add(a.rideId);
     this.queue.push(a);
@@ -89,6 +92,7 @@ export class RideAlertService {
     const next = this.queue.shift();
     if (!next) return;
     this.showing = true;
+    this.showingId = next.rideId;
     try {
       const m = await this.modal.create({
         component: IncomingAlertComponent,
@@ -109,6 +113,7 @@ export class RideAlertService {
       }
     } finally {
       this.showing = false;
+      this.showingId = null;
       void this.showNext();
     }
   }

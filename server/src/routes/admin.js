@@ -170,7 +170,9 @@ function bannerFields(b, creating) {
   if (b.title !== undefined) out.title = String(b.title || '').trim().slice(0, 80);
   if (b.link !== undefined) {
     const link = String(b.link || '').trim();
-    if (link && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(link)) throw new HttpError(400, 'Link must start with http:// or https:// (for example https://myshop.com)');
+    if (link && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(link) && !/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(link)) {
+      throw new HttpError(400, 'Link must start with http:// or https:// (for example https://myshop.com), or be mailto:name@example.com');
+    }
     out.link = link;
   }
   if (b.isActive !== undefined) out.isActive = truthy(b.isActive);

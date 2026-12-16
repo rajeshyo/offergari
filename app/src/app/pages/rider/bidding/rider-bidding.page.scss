@@ -36,3 +36,5 @@
 .away { color: #22c55e; font-size: 13px; font-weight: 700; }
 .price { font-size: 28px; font-weight: 900; color: var(--og-yellow); }
 .actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; ion-button { margin: 0; height: 48px; font-weight: 800; } }
+
+.hint.radius { color: #facc15; font-weight: 800; }

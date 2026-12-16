@@ -114,16 +114,32 @@ test('bundled demo banners are added once and never come back after delete', asy
   const { AdBanner } = require('../src/models');
   const { seedBanners } = require('../src/services/bannerSeed');
   await AdBanner.deleteMany({});
-  assert.strictEqual(await seedBanners(), 4);
+  assert.strictEqual(await seedBanners(), 5);
   const list = (await api('GET', '/api/banners?for=driver')).body.items;
-  assert.strictEqual(list.length, 4);
+  assert.strictEqual(list.length, 5);
+  assert.strictEqual(list[4].title, 'Advertise with OfferGari');
+  assert.strictEqual(list[4].link, 'mailto:offergari@gmail.com');
   assert.strictEqual(list[0].title, 'OfferGari: 0% Commission');
   const img = await fetch(base + list[0].imageUrl);
   assert.strictEqual(img.headers.get('content-type'), 'image/jpeg');
   assert.ok((await img.arrayBuffer()).byteLength > 20000);
-  assert.strictEqual((await api('GET', '/api/banners?for=rider')).body.items.length, 4);
+  assert.strictEqual((await api('GET', '/api/banners?for=rider')).body.items.length, 5);
 
   await api('DELETE', `/api/admin/banners/${list[1]._id}`, null, admin);
   assert.strictEqual(await seedBanners(), 0, 'second start adds nothing');
-  assert.strictEqual(await AdBanner.countDocuments(), 3);
+  assert.strictEqual(await AdBanner.countDocuments(), 4);
+
+  // A database seeded with v1 gets only the new "advertise with us" banner (deleted v1 ones stay deleted).
+  const { Setting } = require('../src/models');
+  await AdBanner.deleteMany({});
+  await Setting.updateOne({ key: 'banner-seed' }, { $set: { bannerSeed: 'v1' } });
+  assert.strictEqual(await seedBanners(), 1);
+  const only = await AdBanner.find().lean();
+  assert.deepStrictEqual(only.map((b) => b.title), ['Advertise with OfferGari']);
+
+  // admin may save a mailto: link
+  const ok = await api('PUT', `/api/admin/banners/${only[0]._id}`, { link: 'mailto:ads@example.com' }, admin);
+  assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+  const bad = await api('PUT', `/api/admin/banners/${only[0]._id}`, { link: 'javascript:alert(1)' }, admin);
+  assert.strictEqual(bad.status, 400);
 });

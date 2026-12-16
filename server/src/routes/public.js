@@ -34,6 +34,7 @@ router.get('/config', async (_req, res) => {
     maxStops: config.maxStops,
     dispatchRadiusKm: config.dispatchRadiusKm,
     searchWindowSec: config.searchWindowSec,
+    searchRings: { km: config.searchRingsKm, stepSec: config.searchRingSec },
     counterBidSec: config.counterBidSec,
     driverAlertSec: config.driverAlertSec,
     isNightSurge: isNightSurge(),

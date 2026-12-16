@@ -61,6 +61,18 @@ export const TRIP: Record<string, { en: string; bn: string }> = {
   'sup.c.SAFETY': { en: '🛡️ Safety', bn: '🛡️ নিরাপত্তা' },
   'sup.c.SUGGESTION': { en: '💡 Suggestion', bn: '💡 পরামর্শ' },
   'sup.c.OTHER': { en: '❓ Other', bn: '❓ অন্যান্য' },
+  'search.radius': { en: 'Searching drivers within {km} km', bn: '{km} কিমির মধ্যে ড্রাইভার খোঁজা হচ্ছে' },
+  'search.rings': { en: 'First 1 km, then 2 km, then 3 km • up to 5 min', bn: 'প্রথমে ১ কিমি, তারপর ২ কিমি, তারপর ৩ কিমি • ৫ মিনিট পর্যন্ত' },
+  'search.noneTitle': { en: 'No driver available right now', bn: 'এখন কোনো ড্রাইভার নেই' },
+  'search.noneMsg': {
+    en: 'Right now no driver is available in this area (we searched up to 3 km for 5 minutes). Try again with ₹10 more?',
+    bn: 'এই এলাকায় এখন কোনো ড্রাইভার নেই (৫ মিনিট ধরে ৩ কিমি পর্যন্ত খোঁজা হয়েছে)। ₹10 বাড়িয়ে আবার চেষ্টা করবেন?',
+  },
+  'alert.rejected': {
+    en: 'Rider said no to ₹{amount}. Please make a suitable price, or accept ₹{fare} to get this ride.',
+    bn: 'যাত্রী ₹{amount} নেননি। উপযুক্ত দাম দিন, অথবা ₹{fare}-এ রাজি হয়ে রাইডটি নিন।',
+  },
+  'alert.again': { en: 'Still looking for a driver', bn: 'এখনও ড্রাইভার খোঁজা হচ্ছে' },
 };
 
 export const TRIP_ERRORS_BN: Record<string, string> = {
