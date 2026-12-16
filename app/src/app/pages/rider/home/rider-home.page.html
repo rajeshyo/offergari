@@ -155,8 +155,9 @@
             <b>{{ i18n.lang() === 'bn' ? v.bn : v.en }}</b>
             <small>{{ i18n.lang() === 'bn' ? v.capBn : v.capEn }}</small>
             @if (outstation() && perKm(v.type); as r) { <small class="rate">{{ 'out.perKm' | t: { rate: r } }}</small> }
+            @if (!outstation() && cityRate(v.type); as c) { <small class="rate" data-test="city-rate">{{ 'out.perKm' | t: { rate: c.perKm } }}</small> }
             <span class="price">
-              @if (fareFor(v.type); as f) { ₹{{ f }} } @else { {{ 'home.from' | t }} ₹{{ v.minFare }} }
+              @if (fareFor(v.type); as f) { ₹{{ f }} } @else { {{ 'home.from' | t }} ₹{{ fromFare(v.type, v.minFare) }} }
             </span>
             @if (vehicleType() === v.type) { <span class="tick">✓</span> }
           </button>

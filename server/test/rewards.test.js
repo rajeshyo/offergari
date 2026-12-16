@@ -88,6 +88,15 @@ test('recharge chart: 4 passes per vehicle, admin edits prices, 4-hour shift sta
   assert.strictEqual(dash.body.pass.planList.find((p) => p.key === 'DAY').price, 27);
   const cfg = await api('GET', '/api/config');
   assert.strictEqual(cfg.body.outstation.rates.CAB, 13);
+  // City fares: the rider app's rate card and the fare estimate both use the new per-km rate.
+  assert.strictEqual(cfg.body.rateCard.BIKE.perKm, 8);
+  r = await api('PUT', '/api/admin/pricing', { cityRates: { BIKE: { base: 30, perKm: 10, min: 50 } } }, admin);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const { calculateFare } = require('../src/utils/pricing');
+  const at = new Date('2026-12-16T06:00:00Z'); // daytime IST, no night surge
+  assert.strictEqual(calculateFare('BIKE', 10, at).recommendedFare, 130, 'base 30 + 10/km x 10 km');
+  assert.strictEqual(calculateFare('BIKE', 1, at).recommendedFare, 50, 'never below the minimum');
+  assert.deepStrictEqual((await api('GET', '/api/config')).body.rateCard.BIKE, { ...cfg.body.rateCard.BIKE, base: 30, perKm: 10, min: 50 });
   r = await api('PUT', '/api/admin/pricing', { passPrices: { TOTO: { DAY: -5 } } }, admin);
   assert.strictEqual(r.status, 400);
   r = await api('POST', '/api/admin/pricing/reset', {}, admin);

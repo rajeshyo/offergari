@@ -237,6 +237,14 @@ export class RiderHomePage {
         void this.ui.toast(this.i18n.t('sched.started'), 'success', 4000);
         void this.router.navigateByUrl(`/rider/bidding/${ride._id}`, { state: { ride } });
       });
+    // Admin saved new prices: refresh the rate card and the fares on screen right away.
+    this.socket
+      .on('prices_changed')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        void this.config.load();
+        if (this.pickup() && this.drop()) void this.loadEstimates();
+      });
     this.socket
       .on<{ status: string; name: string }>('place_request_update')
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -359,6 +367,9 @@ export class RiderHomePage {
       /* offline: stay */
     }
     void this.loadPenalty();
+    // Prices may have changed in the admin panel since the app was opened.
+    void this.config.load();
+    if (this.pickup() && this.drop()) void this.loadEstimates();
     void this.loadPopular();
     void this.loadScheduled();
     if (!this.pickup()) void this.detectPickup();
@@ -480,6 +491,15 @@ export class RiderHomePage {
 
   perKm(t: VehicleType): number | null {
     return this.estimates().find((e) => e.vehicleType === t)?.perKm ?? null;
+  }
+
+  /** City rate card from the admin panel (falls back to the built-in minimum). */
+  cityRate(t: VehicleType): { base: number; perKm: number; min: number } | null {
+    return this.config.config().rateCard?.[t] ?? null;
+  }
+
+  fromFare(t: VehicleType, fallback: number): number {
+    return this.cityRate(t)?.min ?? fallback;
   }
 
   fareFor(t: VehicleType): number | null {

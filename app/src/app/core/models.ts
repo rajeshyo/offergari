@@ -245,6 +245,8 @@ export interface AppConfig {
   bidFloorRatio: number;
   lateCancelMinutes: number;
   lateCancelPenalty: number;
+  /** Live city fares from Admin -> Prices (base + per km x distance, never below min). */
+  rateCard?: Record<string, { base: number; perKm: number; min: number; capacity?: number }>;
   searchWindowSec: number;
   /** Search widens through these radii, one step every stepSec. */
   searchRings?: { km: number[]; stepSec: number };

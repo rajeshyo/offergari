@@ -767,11 +767,15 @@ router.get('/pricing', async (_req, res) => {
 
 /** PUT /api/admin/pricing  { passPrices?, cityRates?, outstation? } — new prices apply to every driver at once. */
 router.put('/pricing', async (req, res) => {
-  res.json({ pricing: await pricingConfig.updatePricing(req.body || {}) });
+  const pricing = await pricingConfig.updatePricing(req.body || {});
+  getIO()?.emit('prices_changed', {}); // open rider screens refresh their fares
+  res.json({ pricing });
 });
 
 router.post('/pricing/reset', async (_req, res) => {
-  res.json({ pricing: await pricingConfig.resetPricing() });
+  const pricing = await pricingConfig.resetPricing();
+  getIO()?.emit('prices_changed', {});
+  res.json({ pricing });
 });
 
 /* ------------------------------ Referrals ------------------------------ */
