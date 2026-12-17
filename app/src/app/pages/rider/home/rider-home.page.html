@@ -185,7 +185,7 @@
       <div class="vehicles">
         @for (v of shownVehicles(); track v.type; let i = $index) {
           <button class="vcard" [class.on]="vehicleType() === v.type" [style.animation-delay.ms]="i * 70" (click)="selectVehicle(v.type); $any($event.currentTarget).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })">
-            <og-vehicle-icon [type]="v.type" [moving]="vehicleType() === v.type" [size]="92"></og-vehicle-icon>
+            <og-vehicle-icon [type]="v.type" [moving]="vehicleType() === v.type" [size]="58"></og-vehicle-icon>
             <b>{{ i18n.lang() === 'bn' ? v.bn : v.en }}</b>
             <small>{{ i18n.lang() === 'bn' ? v.capBn : v.capEn }}</small>
             @if (outstation() && perKm(v.type); as r) { <small class="rate">{{ 'out.perKm' | t: { rate: r } }}</small> }

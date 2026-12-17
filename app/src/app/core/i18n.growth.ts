@@ -5,6 +5,15 @@ export const GROWTH: Record<string, { en: string; bn: string }> = {
   'wave.note': { en: 'Closest drivers first: 500 m → 1.2 km → 2.5 km → 3 km', bn: 'আগে সবচেয়ে কাছের ড্রাইভার: ৫০০ মি → ১.২ কিমি → ২.৫ কিমি → ৩ কিমি' },
   'wave.fuel': { en: '⛽ +₹{n} pickup fuel bonus added so slightly farther drivers come', bn: '⛽ একটু দূরের ড্রাইভারদের জন্য +₹{n} পিকআপ ফুয়েল বোনাস যোগ হয়েছে' },
   'wave.fav': { en: '⭐ Asking your driver {name} first…', bn: '⭐ আগে আপনার ড্রাইভার {name}-কে জানানো হচ্ছে…' },
+  // ride requests page
+  'req.title': { en: 'Ride requests', bn: 'রাইডের অনুরোধ' },
+  'req.open': { en: '📋 Ride requests near me ({n})', bn: '📋 কাছের রাইডের অনুরোধ ({n})' },
+  'req.count': { en: '{n} request(s) near you • tap one to accept or offer your price', bn: 'কাছে {n}টি অনুরোধ • একটিতে ট্যাপ করে নিন বা আপনার দাম দিন' },
+  'req.empty': { en: 'New requests will appear here with a sound. Keep this screen open.', bn: 'নতুন অনুরোধ শব্দ সহ এখানে আসবে। এই স্ক্রিন খোলা রাখুন।' },
+  'req.view': { en: 'View', bn: 'দেখুন' },
+  'req.away': { en: '{km} km to pickup', bn: 'পিকআপ {km} কিমি' },
+  'req.offline': { en: 'Go offline', bn: 'অফলাইন হন' },
+  'req.offlineNow': { en: 'You are offline. Turn on "Online" on the dashboard to get rides.', bn: 'আপনি অফলাইন। রাইড পেতে ড্যাশবোর্ডে "অনলাইন" চালু করুন।' },
   // driver alert
   'alert.longTrip': { en: '🏆 LONG TRIP', bn: '🏆 লম্বা ট্রিপ' },
   'alert.favorite': { en: '⭐ Your regular passenger', bn: '⭐ আপনার নিয়মিত যাত্রী' },

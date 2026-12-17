@@ -60,6 +60,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/driver/my-rate/my-rate.page').then((m) => m.MyRatePage),
   },
   {
+    path: 'driver/requests',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/driver/requests/driver-requests.page').then((m) => m.DriverRequestsPage),
+  },
+  {
     path: 'driver/my-qr',
     canActivate: [roleGuard('DRIVER')],
     loadComponent: () => import('./pages/driver/my-qr/my-qr.page').then((m) => m.MyQrPage),

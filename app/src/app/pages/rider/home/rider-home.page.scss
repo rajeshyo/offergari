@@ -41,13 +41,13 @@ og-ad-banners { margin-top: 2px; }
   .vcard { flex: 0 0 calc((100% - 20px) / 3.25); max-width: 150px; scroll-snap-align: start; }
 }
 .vcard {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 10px;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px 7px;
   border-radius: 18px; background: linear-gradient(160deg, #243044, #1a2232); border: 2px solid var(--og-border); color: #fff;
   overflow: hidden; animation: og-pop .5s cubic-bezier(.2,.8,.2,1) both; min-width: 0;
-  og-vehicle-icon { margin: -4px 0 2px; }
+  og-vehicle-icon { margin: -2px 0 0; }
   b { font-size: 13px; white-space: nowrap; }
-  small { color: var(--og-muted); font-size: 10.5px; text-align: center; line-height: 1.2; min-height: 26px; }
-  .price { margin-top: 2px; font-weight: 900; color: var(--og-yellow); font-size: 15px; }
+  small { color: var(--og-muted); font-size: 10.5px; text-align: center; line-height: 1.15; }
+  .price { margin-top: 1px; font-weight: 900; color: var(--og-yellow); font-size: 15px; }
   .tick { position: absolute; top: 6px; right: 8px; width: 20px; height: 20px; border-radius: 50%; background: var(--og-yellow);
     color: #111827; font-weight: 900; font-size: 12px; display: grid; place-items: center; animation: og-pop .3s ease both; }
   &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 50%, transparent 70%);
@@ -140,7 +140,7 @@ og-ad-banners { margin-top: 2px; }
 .out-card { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .out-card .when { margin: 0; }
 .out-sum { color: #facc15; font-weight: 800; font-size: 13.5px; }
-.vcard .rate { color: #facc15; font-weight: 700; }
+.vcard .rate { color: #facc15; font-weight: 700; min-height: 0; }
 
 /* Stops in between */
 .dot.yellow { background: #facc15; color: #facc15; transform: rotate(45deg); border-radius: 3px; width: 12px; height: 12px; margin: 0 1px; }

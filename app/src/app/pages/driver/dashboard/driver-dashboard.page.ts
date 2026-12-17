@@ -132,7 +132,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private ui = inject(UiService);
   private auth = inject(AuthService);
   private config = inject(ConfigService);
-  private alerts = inject(RideAlertService);
+  alerts = inject(RideAlertService);
   presence = inject(DriverPresenceService);
   session = inject(SessionStore);
   i18n = inject(I18nService);
@@ -235,6 +235,10 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
     this.routes.set(items);
   }
 
+  openRequests() {
+    void this.router.navigateByUrl('/driver/requests');
+  }
+
   async toggleOnline(want: boolean) {
     if (this.toggling()) return;
     this.toggling.set(true);
@@ -243,7 +247,8 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         if (this.isToto() && !this.user()?.assignedRouteId) throw new Error(this.i18n.t('dash.pickRouteFirst'));
         await this.presence.goOnline();
         await this.ui.toast(this.i18n.t('dash.nowOnline'), 'success');
-        void this.alerts.fetchOpen();
+        if (!this.isToto()) void this.router.navigateByUrl('/driver/requests');
+        else void this.alerts.fetchOpen();
       } else {
         await this.presence.goOffline();
       }

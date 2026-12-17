@@ -36,6 +36,9 @@
       }
     </div>
 
+    @if (presence.online() && !isToto()) {
+      <button type="button" class="req-btn" (click)="openRequests()" data-test="open-requests">{{ 'req.open' | t: { n: alerts.list().length } }} ›</button>
+    }
     <og-alert-setup></og-alert-setup>
     <og-web-push-strip></og-web-push-strip>
 
@@ -212,7 +215,7 @@
       <div class="center"><ion-spinner name="crescent"></ion-spinner></div>
     }
 
-    @if (presence.online()) {
+    @if (presence.online() && isToto()) {
       <div class="waiting">
         <div class="radar"><span></span><span></span><span></span>
           <og-vehicle-icon [type]="user()?.vehicleType" [moving]="true" [size]="96"></og-vehicle-icon>

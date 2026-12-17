@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { App } from '@capacitor/app';
 import { ModalController } from '@ionic/angular/standalone';
@@ -12,11 +12,14 @@ import { SessionStore } from './session.store';
 import { SocketService } from './socket.service';
 import { UiService } from './ui.service';
 import { I18nService } from './i18n.service';
+import { AlertSoundService } from './alert-sound.service';
 
 /**
  * Queues incoming ride requests for drivers and shows them one at a time
  * in the full-screen IncomingAlertComponent. Sources: Socket.IO
  * `incoming_ride_alert`, FCM pushes (tap / foreground) and app resume.
+ * While the driver has the "Ride requests" page open (list mode) new requests
+ * go into `list` with a short ping instead of popping up; tapping one opens the card.
  */
 @Injectable({ providedIn: 'root' })
 export class RideAlertService {
@@ -29,6 +32,12 @@ export class RideAlertService {
   private presence = inject(DriverPresenceService);
   private ui = inject(UiService);
   private i18n = inject(I18nService);
+  private sound = inject(AlertSoundService);
+
+  /** Every open request near me, newest first (shown on the Ride requests page). */
+  readonly list = signal<RideAlert[]>([]);
+  private listMode = false;
+  private pruneTimer: ReturnType<typeof setInterval> | null = null;
 
   private queue: RideAlert[] = [];
   private seen = new Set<string>();
@@ -45,6 +54,12 @@ export class RideAlertService {
     this.subs.add(
       this.socket.on<{ rideId: string }>('ride_taken').subscribe(({ rideId }) => {
         this.queue = this.queue.filter((q) => q.rideId !== rideId);
+        this.remove(rideId);
+      })
+    );
+    this.subs.add(
+      this.socket.on<{ rideId: string; offeredFare: number; fuelBonus?: number }>('ride_updated').subscribe((e) => {
+        this.list.update((l) => l.map((a) => (a.rideId === e.rideId ? { ...a, offeredFare: e.offeredFare, fuelBonus: e.fuelBonus || a.fuelBonus } : a)));
       })
     );
     this.subs.add(this.push.rideAlert$.subscribe(() => void this.fetchOpen()));
@@ -58,12 +73,41 @@ export class RideAlertService {
     this.subs?.unsubscribe();
     this.subs = null;
     this.queue = [];
+    this.list.set([]);
+  }
+
+  /** Ride requests page on screen: list instead of popups. */
+  setListMode(v: boolean): void {
+    this.listMode = v;
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
+    this.pruneTimer = null;
+    if (v) {
+      this.queue = [];
+      this.pruneTimer = setInterval(() => this.prune(), 5000);
+      void this.fetchOpen();
+    }
+  }
+
+  /** Open one request from the list as the full card (accept / counter / decline). */
+  open(a: RideAlert): void {
+    if (this.showing) return;
+    void this.showModal(a);
+  }
+
+  remove(rideId: string): void {
+    this.list.update((l) => l.filter((a) => a.rideId !== rideId));
+  }
+
+  private prune(): void {
+    const now = Date.now();
+    this.list.update((l) => l.filter((a) => !a.searchExpiresAt || new Date(a.searchExpiresAt).getTime() > now));
   }
 
   /** Trip screen calls this so no alerts pop up during a trip. */
   setOnTrip(v: boolean): void {
     this.onTrip = v;
-    if (!v) this.queue = [];
+    this.queue = [];
+    this.list.set([]);
   }
 
   /** Pull open nearby requests over REST (after a push tap or reconnect). */
@@ -79,6 +123,12 @@ export class RideAlertService {
 
   private enqueue(a: RideAlert, fromFetch = false): void {
     if (this.onTrip || this.session.role() !== 'DRIVER') return;
+    const known = this.list().some((x) => x.rideId === a.rideId);
+    this.list.update((l) => (known ? l.map((x) => (x.rideId === a.rideId ? { ...x, ...a } : x)) : [a, ...l]));
+    if (this.listMode) {
+      if (!known && this.showingId !== a.rideId) this.sound.ping();
+      return;
+    }
     if (fromFetch && this.seen.has(a.rideId)) return;
     if (this.showingId === a.rideId) return;
     if (this.queue.some((q) => q.rideId === a.rideId)) return;
@@ -91,6 +141,10 @@ export class RideAlertService {
     if (this.showing || this.onTrip) return;
     const next = this.queue.shift();
     if (!next) return;
+    await this.showModal(next);
+  }
+
+  private async showModal(next: RideAlert): Promise<void> {
     this.showing = true;
     this.showingId = next.rideId;
     try {
@@ -104,11 +158,16 @@ export class RideAlertService {
       const { data } = await m.onDidDismiss<AlertResult>();
       if (data?.outcome === 'accepted') {
         this.queue = [];
+        this.list.set([]);
         this.onTrip = true;
         await this.router.navigateByUrl(`/driver/trip/${data.ride._id}`, { state: { ride: data.ride } });
       } else if (data?.outcome === 'taken') {
+        this.remove(next.rideId);
         await this.ui.toast(this.i18n.t('alert.taken'), 'warning');
+      } else if (data?.outcome === 'closed') {
+        this.remove(next.rideId);
       } else if (data?.outcome === 'declined') {
+        this.remove(next.rideId);
         await this.ui.toast(this.i18n.t('alert.declined'), 'warning');
       }
     } finally {
