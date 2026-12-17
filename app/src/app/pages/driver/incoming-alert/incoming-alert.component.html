@@ -1,5 +1,11 @@
 <ion-content [fullscreen]="true">
-  <div class="screen" [class.vip]="alert.riderVip">
+  <div class="screen" [class.vip]="alert.riderVip" [class.gold]="alert.longTrip" [class.fav]="alert.favorite">
+    @if (alert.longTrip) {
+      <div class="gold-ribbon" data-test="long-trip">{{ 'alert.longTrip' | t }} • {{ alert.distanceKm }} km</div>
+    }
+    @if (alert.favorite) {
+      <div class="fav-ribbon" data-test="alert-fav">{{ 'alert.favorite' | t }}</div>
+    }
     @if (alert.riderVip) {
       <div class="vip-ribbon" data-test="vip-ribbon">👑 {{ 'alert.vip' | t }}</div>
     }
@@ -20,6 +26,9 @@
 
     <div class="fare-box">
       <div class="fare">₹{{ fare() }}</div>
+      @if (fuel()) {
+        <div class="fuel-tag" data-test="alert-fuel">{{ 'alert.fuelBonus' | t: { n: fuel() } }}</div>
+      }
       <div class="tags">
         <span>{{ vehicleMeta(alert.vehicleType).emoji }} {{ i18n.vehicle(alert.vehicleType) }}</span>
         @if (alert.serviceType === 'PARCEL') {
@@ -89,6 +98,11 @@
         <og-countdown-bar [until]="until" [total]="config.config().counterBidSec" (expired)="onBidTimeout()"></og-countdown-bar>
       </div>
     } @else {
+      @if (alert.myRateFare && alert.myRateFare > fare()) {
+        <button class="my-rate" (click)="counterMyRate()" [disabled]="!!busy()" data-test="my-rate">
+          @if (busy() === 'mine') { <ion-spinner name="crescent"></ion-spinner> } @else { 💰 {{ 'alert.myRate' | t: { fare: alert.myRateFare } }} }
+        </button>
+      }
       <div class="counters">
         @for (inc of increments; track inc) {
           <button (click)="counter(inc)" [disabled]="!!busy()">

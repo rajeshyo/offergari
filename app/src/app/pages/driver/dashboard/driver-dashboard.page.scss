@@ -72,3 +72,12 @@ ion-select { --placeholder-color: var(--og-muted); background: var(--og-bg); bor
 .veh-info b { font-size: 14px; }
 .veh-row .plate { background: #fff; color: var(--og-charcoal); font-weight: 900; padding: 1px 7px; border-radius: 6px; font-size: 12px; letter-spacing: 1px; align-self: flex-start; }
 .veh-row .upi { margin-left: auto; font-size: 11.5px; text-align: right; word-break: break-all; max-width: 45%; }
+
+.way-btn.home { background: #16a34a; }
+.home-hint a { color: #93c5fd; text-decoration: underline; cursor: pointer; }
+.card.rate-row { flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; }
+.rate-row .rl { font-weight: 800; font-size: 13px; white-space: nowrap; }
+.rate-row .seg { display: flex; flex: 1; background: #111827; border-radius: 999px; padding: 3px; gap: 3px; min-width: 0; }
+.rate-row .seg button { flex: 1; border: 0; background: transparent; color: #cbd5e1; border-radius: 999px; padding: 7px 6px; font-weight: 800; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rate-row .seg button.on { background: #facc15; color: #111827; }
+.rate-row .edit { background: #374151; border: 0; border-radius: 50%; width: 34px; height: 34px; flex: 0 0 auto; }

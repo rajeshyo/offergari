@@ -50,6 +50,21 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
   },
   {
+    // driver's QR / booking link
+    path: 'd/:code',
+    loadComponent: () => import('./pages/fav-link/fav-link.page').then((m) => m.FavLinkPage),
+  },
+  {
+    path: 'driver/my-rate',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/driver/my-rate/my-rate.page').then((m) => m.MyRatePage),
+  },
+  {
+    path: 'driver/my-qr',
+    canActivate: [roleGuard('DRIVER')],
+    loadComponent: () => import('./pages/driver/my-qr/my-qr.page').then((m) => m.MyQrPage),
+  },
+  {
     path: 'driver/support',
     canActivate: [roleGuard('DRIVER')],
     loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),

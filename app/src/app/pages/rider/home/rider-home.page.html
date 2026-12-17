@@ -123,8 +123,42 @@
         @if (outInfo(); as o) {
           <div class="out-sum">🛣️ {{ 'out.summary' | t: { km: o.distanceKm } }}@if (roundTrip() && o.nights) { • {{ 'out.nights' | t: { n: o.nights, charge: o.nightCharge } }} }</div>
         }
-        <small class="muted">🧾 {{ 'out.extras' | t }}</small>
+        <div class="out-check" data-test="out-check">
+          <b>🧾 {{ 'out.check.title' | t }}</b>
+          <span>✓ {{ 'out.check.toll' | t }}</span>
+          <span>✓ {{ 'out.check.permit' | t }}</span>
+          <span>✓ {{ 'out.check.parking' | t }}</span>
+          <span class="inc">🌙 {{ 'out.check.night' | t: { charge: outNightCharge() } }}</span>
+          <span class="inc">🛣️ {{ 'out.check.km' | t: { km: outKmPerDay() } }}</span>
+        </div>
       </div>
+    }
+
+    <!-- My driver (scanned QR) / scan a driver's QR -->
+    @if (favDriver(); as f) {
+      <div class="fav-card" data-test="fav-card">
+        <span class="star">⭐</span>
+        <div class="fi">
+          <small>{{ 'fav.mine' | t }} • {{ 'fav.firstNote' | t }}</small>
+          <b>{{ f.name }}</b>
+          <span class="plate">{{ i18n.vehicle($any(f.vehicleType)) }} • {{ f.vehicleNumber }}</span>
+        </div>
+        <button type="button" class="fav-x" (click)="removeFav()">{{ 'fav.remove' | t }}</button>
+      </div>
+    } @else {
+      <button type="button" class="scan-btn" (click)="scanDriver()" data-test="scan-driver">{{ 'fav.scan' | t }}</button>
+    }
+
+    <!-- 5-ride streak voucher -->
+    @if (streak(); as s) {
+      <button type="button" class="streak" [class.ready]="s.available > 0" (click)="openRewards()" data-test="streak">
+        @if (s.available > 0) {
+          <span>{{ 'streak.ready' | t: { title: s.title, partner: s.partner } }}</span>
+        } @else {
+          <span>{{ 'streak.progress' | t: { have: s.progress, n: s.unlockCount, title: s.title, partner: s.partner } }}</span>
+          <i class="bar"><i [style.width.%]="(s.progress / s.unlockCount) * 100"></i></i>
+        }
+      </button>
     }
 
     <!-- Popular instant-booking chips -->

@@ -641,26 +641,38 @@
         .map(([g, info]) => `<tr><td><b>${esc(info.label)}</b><br><span class="muted small">${info.types.map((t) => esc(VT_NAMES[t] || t)).join(', ')}</span></td>` +
           PASS_ORDER.map((k) => `<td>${num(`pass.${g}.${k}`, p.passPrices[g][k])}</td>`).join('') + '</tr>')
         .join('') + '</tbody>';
+    const dr = p.driverRates || {};
+    const pair = (a, b) => `<div class="minmax">${a}<span>–</span>${b}</div>`;
     $('#price-city').innerHTML =
-      '<thead><tr><th>Vehicle</th><th>Base fare (₹)</th><th>Per km (₹)</th><th>Minimum fare (₹)</th></tr></thead><tbody>' +
+      '<thead><tr><th>Vehicle</th><th>Base fare (₹)</th><th>Per km (₹)</th><th>Minimum fare (₹)</th><th title="Driver rate card slider limits">Driver base min – max (₹)</th><th title="Driver rate card slider limits">Driver per km min – max (₹)</th></tr></thead><tbody>' +
       Object.entries(p.cityRates)
-        .map(([vt, r]) => `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`city.${vt}.base`, r.base, 0.5)}</td><td>${num(`city.${vt}.perKm`, r.perKm, 0.5)}</td><td>${num(`city.${vt}.min`, r.min, 0.5)}</td></tr>`)
+        .map(([vt, r]) => {
+          const l = dr[vt] || {};
+          return `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`city.${vt}.base`, r.base, 0.5)}</td><td>${num(`city.${vt}.perKm`, r.perKm, 0.5)}</td><td>${num(`city.${vt}.min`, r.min, 0.5)}</td>` +
+            `<td>${pair(num(`drv.${vt}.minBase`, l.minBase, 0.5), num(`drv.${vt}.maxBase`, l.maxBase, 0.5))}</td><td>${pair(num(`drv.${vt}.minPerKm`, l.minPerKm, 0.5), num(`drv.${vt}.maxPerKm`, l.maxPerKm, 0.5))}</td></tr>`;
+        })
         .join('') + '</tbody>';
+    const ol = p.outstation.limits || {};
     $('#price-out').innerHTML =
-      '<thead><tr><th>Cab</th><th>Per km (₹)</th></tr></thead><tbody>' +
-      Object.entries(p.outstation.rates).map(([vt, v]) => `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`out.rates.${vt}`, v, 0.5)}</td></tr>`).join('') +
-      `<tr><td><b>Minimum km charged</b></td><td>${num('out.minKm', p.outstation.minKm)}</td></tr>` +
-      `<tr><td><b>Round trip night allowance (₹ per night)</b></td><td>${num('out.nightCharge', p.outstation.nightCharge)}</td></tr></tbody>`;
+      '<thead><tr><th>Cab</th><th>Per km (₹) — rider estimate</th><th>Driver per km min – max (₹)</th></tr></thead><tbody>' +
+      Object.entries(p.outstation.rates)
+        .map(([vt, v]) => `<tr><td><b>${esc(VT_NAMES[vt] || vt)}</b></td><td>${num(`out.rates.${vt}`, v, 0.5)}</td><td>${pair(num(`outlim.${vt}.min`, ol[vt]?.min, 0.5), num(`outlim.${vt}.max`, ol[vt]?.max, 0.5))}</td></tr>`)
+        .join('') +
+      `<tr><td><b>Minimum km charged (one way)</b></td><td>${num('out.minKm', p.outstation.minKm)}</td><td></td></tr>` +
+      `<tr><td><b>Round trip: minimum km billed per day</b></td><td>${num('out.kmPerDay', p.outstation.kmPerDay)}</td><td></td></tr>` +
+      `<tr><td><b>Driver night allowance, 11 PM – 5 AM (₹ per night)</b></td><td>${num('out.nightCharge', p.outstation.nightCharge)}</td><td>${pair(num('out.nightMin', p.outstation.nightMin), num('out.nightMax', p.outstation.nightMax))}</td></tr></tbody>`;
   }
 
   $('#price-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { passPrices: {}, cityRates: {}, outstation: { rates: {} } };
+    const body = { passPrices: {}, cityRates: {}, driverRates: {}, outstation: { rates: {}, limits: {} } };
     for (const inp of $$('#price-form input.num')) {
       const [kind, a, b] = inp.name.split('.');
       const v = Number(inp.value);
       if (kind === 'pass') (body.passPrices[a] ||= {})[b] = v;
       else if (kind === 'city') (body.cityRates[a] ||= {})[b] = v;
+      else if (kind === 'drv') (body.driverRates[a] ||= {})[b] = v;
+      else if (kind === 'outlim') (body.outstation.limits[a] ||= {})[b] = v;
       else if (a === 'rates') body.outstation.rates[b] = v;
       else body.outstation[a] = v;
     }
@@ -725,7 +737,8 @@
   /* ---------------------------- partner coupons ------------------------ */
 
   let couponCache = [];
-  const unlockText = (c) => (c.unlockType === 'FREE' ? 'Everyone' : c.unlockType === 'RIDES' ? `After ${c.unlockCount} rides` : `After ${c.unlockCount} friends referred`);
+  const unlockText = (c) =>
+    c.unlockType === 'FREE' ? 'Everyone' : c.unlockType === 'RIDES' ? (c.repeat ? `🔁 Every ${c.unlockCount} rides (streak)` : `After ${c.unlockCount} rides`) : `After ${c.unlockCount} friends referred`;
   async function loadCoupons() {
     const { items } = await api('GET', '/api/admin/coupons');
     couponCache = items;
@@ -755,7 +768,8 @@
            <option value="RIDES" ${c.unlockType === 'RIDES' || !c.unlockType ? 'selected' : ''}>Riders after N rides</option>
            <option value="REFERRALS" ${c.unlockType === 'REFERRALS' ? 'selected' : ''}>Riders after N friends referred</option>
            <option value="FREE" ${c.unlockType === 'FREE' ? 'selected' : ''}>Every rider</option></select></label>
-         <label>N<input name="unlockCount" type="number" min="0" step="1" value="${esc(c.unlockCount ?? 3)}" /></label>
+         <label>N<input name="unlockCount" type="number" min="0" step="1" value="${esc(c.unlockCount ?? 5)}" /></label>
+         <label class="check"><input type="checkbox" name="repeat" ${c.repeat ? 'checked' : ''} /> 🔁 Repeat: a new voucher every N rides ("5-ride streak"), each used once</label>
        </div>
        <label>Valid till (optional)<input name="validUntil" type="date" value="${d}" /></label>`
     );
@@ -763,6 +777,7 @@
     const f = new FormData(form);
     const body = Object.fromEntries(f.entries());
     body.validUntil = body.validUntil || null;
+    body.repeat = f.has('repeat');
     try {
       if (c._id) await api('PATCH', `/api/admin/coupons/${c._id}`, body);
       else await api('POST', '/api/admin/coupons', body);

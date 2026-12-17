@@ -9,6 +9,7 @@ const {
   OUTSTATION_MIN_TRIP_KM,
   OUTSTATION_MAX_TRIP_KM,
   outstationNights,
+  outstationDays,
   estimateOutstation,
 } = require('../utils/pricing');
 
@@ -45,6 +46,7 @@ async function quote(q, startAt = new Date()) {
     }
   }
   const nights = roundTrip ? outstationNights(startAt, returnAt) : 0;
+  const days = roundTrip ? outstationDays(startAt, returnAt) : 1;
   return {
     pickup,
     drop,
@@ -52,7 +54,8 @@ async function quote(q, startAt = new Date()) {
     roundTrip,
     returnAt,
     nights,
-    estimates: estimateOutstation(distanceKm, { roundTrip, nights }),
+    days,
+    estimates: estimateOutstation(distanceKm, { roundTrip, nights, days }),
   };
 }
 

@@ -295,14 +295,15 @@ test('outstation: cabs only, one way and round trip fares, booking, driver alert
   assert.strictEqual(ac.recommendedFare, Math.round((km * 14) / 10) * 10);
   assert.strictEqual(r.body.drop.name, 'Pinned location'); // no map service in tests
 
-  // round trip, 2 nights: both ways + ₹300 per night
+  // round trip, 2 nights: both ways (at least 250 km per day) + ₹300 per night
   const start = new Date(Date.now() + 3 * 3600 * 1000);
   const ret = new Date(start.getTime() + 2 * 86400000);
   r = await api('GET', `/api/fares/estimate?${q}&roundTrip=1&startAt=${start.toISOString()}&returnAt=${ret.toISOString()}`, null, rtok);
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.strictEqual(r.body.nights, 2);
   const acRt = r.body.estimates.find((e) => e.vehicleType === 'CAB_AC');
-  assert.strictEqual(acRt.recommendedFare, Math.round((km * 2 * 14 + 600) / 10) * 10);
+  assert.ok(acRt.days >= 3, String(acRt.days));
+  assert.strictEqual(acRt.recommendedFare, Math.round((Math.max(km * 2, 250 * acRt.days) * 14 + 600) / 10) * 10);
 
   // refused: round trip without return, a bike, a city-length trip
   r = await api('GET', `/api/fares/estimate?${q}&roundTrip=1`, null, rtok);

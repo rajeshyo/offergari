@@ -6,6 +6,7 @@ import { EXTRA } from './i18n.extra';
 import { REWARDS } from './i18n.rewards';
 import { DUAL } from './i18n.dual';
 import { TRIP } from './i18n.trip';
+import { GROWTH } from './i18n.growth';
 
 export const DICT: Record<string, { en: string; bn: string }> = {
   // ---- common ----
@@ -352,4 +353,5 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   ...REWARDS,
   ...DUAL,
   ...TRIP,
+  ...GROWTH,
 };

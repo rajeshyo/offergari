@@ -54,6 +54,12 @@ const rideSchema = new mongoose.Schema(
     // Scheduled booking: stays SCHEDULED until shortly before this time, then drivers are searched.
     scheduledAt: { type: Date, default: null },
     dispatchedAt: Date,
+    // Wave-by-wave search: current wave (index into config.searchWaves) and the pickup fuel bonus added.
+    wave: { type: Number, default: 0 },
+    fuelBonus: { type: Number, default: 0 },
+    // Rider's favourite driver gets the request alone until this time.
+    favoriteDriverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    favoriteUntil: { type: Date, default: null },
     pickupLandmark: { type: landmarkSnapshot, required: true },
     dropLandmark: { type: landmarkSnapshot, required: true },
     // Stops in between, in order (city trips, up to config.maxStops)

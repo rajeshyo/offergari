@@ -147,7 +147,10 @@ test('driver referral: code at sign-up, +3 days after approval and 3 trips, only
 
   // Wrong code / wrong role -> clear error.
   assert.strictEqual((await register('DRIVER', { referralCode: 'ZZZZZZ' })).body.code, 'BAD_REFERRAL');
-  assert.strictEqual((await register('RIDER', { referralCode: code })).body.code, 'BAD_REFERRAL');
+  // A rider using a DRIVER's code is not a referral: that driver becomes the rider's favourite driver.
+  const viaQr = await register('RIDER', { referralCode: code });
+  assert.strictEqual(viaQr.status, 201, JSON.stringify(viaQr.body));
+  assert.strictEqual(String((await Models.User.findById(viaQr.body.user._id)).favoriteDriverId), String(ref.body.user._id));
 
   const friend = await register('DRIVER', { referralCode: code.toLowerCase() });
   assert.strictEqual(friend.status, 201);

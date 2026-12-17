@@ -129,7 +129,7 @@
           </div>
           <div class="card-title">{{ 'way.title' | t }}</div>
           @if (heading(); as h) {
-            <b class="way-to">📍 {{ 'way.to' | t: { name: h.name } }}</b>
+            <b class="way-to">{{ h.home ? '🏠' : '📍' }} {{ 'way.to' | t: { name: h.name } }}</b>
             <small class="muted">{{ 'way.until' | t: { time: (h.until | date: 'h:mm a') } }}</small>
             <div class="way-btns">
               <button type="button" class="way-btn" (click)="setHeading()">✏️ {{ 'way.set' | t }}</button>
@@ -137,8 +137,26 @@
             </div>
           } @else {
             <small class="muted">{{ 'way.hint' | t }}</small>
-            <button type="button" class="way-btn main" (click)="setHeading()" data-test="way-set">🧭 {{ 'way.set' | t }}</button>
+            <div class="way-btns">
+              <button type="button" class="way-btn main" (click)="setHeading()" data-test="way-set">🧭 {{ 'way.set' | t }}</button>
+              <button type="button" class="way-btn home" (click)="goingHome()" data-test="going-home">{{ 'home.goingHome' | t }}</button>
+            </div>
+            @if (d.user.homePlace; as hp) {
+              <small class="muted home-hint">{{ 'home.goingHomeHint' | t: { name: hp.name } }} • <a (click)="pickHome()">{{ 'home.changeHome' | t }}</a></small>
+            }
           }
+        </div>
+      }
+
+      <!-- My rate: 1-tap Saver / Peak switch -->
+      @if (rateMode(); as rm) {
+        <div class="card rate-row" data-test="rate-row">
+          <span class="rl">💰 {{ 'rate.chip' | t }}</span>
+          <div class="seg">
+            <button type="button" [class.on]="rm === 'SAVER'" (click)="switchRate('SAVER')" data-test="mode-SAVER">{{ 'rate.saver' | t }}</button>
+            <button type="button" [class.on]="rm === 'PEAK'" (click)="switchRate('PEAK')" data-test="mode-PEAK">{{ 'rate.peak' | t }}</button>
+          </div>
+          <button type="button" class="edit" (click)="openMyRate()" aria-label="Edit rates">✏️</button>
         </div>
       }
 

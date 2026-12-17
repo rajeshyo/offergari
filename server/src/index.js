@@ -34,8 +34,17 @@ async function start() {
   const scheduler = setInterval(() => {
     rides.dispatchDueScheduled().catch((e) => console.error('[scheduler]', e));
   }, 30000);
-  // Widen live searches 1 km -> 2 km -> 3 km and re-show missed requests to drivers.
-  const redispatcher = setInterval(() => rides.redispatchOpenSearches().catch((e) => console.error('[redispatch]', e)), 10000);
+  // Move live searches to the next wave (0.5 -> 1.2 -> 2.5 -> 3 km) and re-show missed requests to drivers.
+  // Waves are 12-35 s long, so check every 3 s.
+  let redispatching = false;
+  const redispatcher = setInterval(() => {
+    if (redispatching) return;
+    redispatching = true;
+    rides
+      .redispatchOpenSearches()
+      .catch((e) => console.error('[redispatch]', e))
+      .finally(() => (redispatching = false));
+  }, 3000);
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

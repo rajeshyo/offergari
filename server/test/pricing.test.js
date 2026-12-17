@@ -88,13 +88,18 @@ test('csv parser handles quotes, commas and Bengali', () => {
   assert.deepStrictEqual(rows, [{ zone: 'Area, I', name: 'Gate "A"', bnname: 'গেট', lat: '22.5', lng: '88.4' }]);
 });
 
-test('outstation fares: per km, 50 km minimum, round trip nights', () => {
+test('outstation fares: per km, 50 km minimum, 250 km/day on round trips, 11 PM - 5 AM nights', () => {
   const { calculateOutstationFare, outstationNights } = require('../src/utils/pricing');
   assert.strictEqual(calculateOutstationFare('CAB', 100).recommendedFare, 1200); // 100 x 12
   assert.strictEqual(calculateOutstationFare('CAB_AC', 100).recommendedFare, 1400);
   assert.strictEqual(calculateOutstationFare('CAB_XL', 100).recommendedFare, 1800);
   assert.strictEqual(calculateOutstationFare('CAB', 30).recommendedFare, 600); // billed 50 km
-  assert.strictEqual(calculateOutstationFare('CAB_AC', 100, { roundTrip: true, nights: 1 }).recommendedFare, 3100); // 200 x 14 + 300
+  assert.strictEqual(calculateOutstationFare('CAB_AC', 100, { roundTrip: true, nights: 1 }).recommendedFare, 3800); // 250 km/day min x 14 + 300
+  assert.strictEqual(calculateOutstationFare('CAB_AC', 200, { roundTrip: true, nights: 0, days: 1 }).recommendedFare, 5600); // 400 km x 14
+  assert.strictEqual(calculateOutstationFare('CAB', 100, { roundTrip: true, nights: 1, days: 2 }).recommendedFare, 6300); // 500 km x 12 + 300
+  assert.strictEqual(calculateOutstationFare('CAB', 100, { perKm: 13 }).recommendedFare, 1300, 'driver own rate');
+  // a same-day round trip that ends after 11 PM IST counts one night
+  assert.strictEqual(require('../src/utils/pricing').outstationNights(new Date('2026-12-20T10:00:00Z'), new Date('2026-12-20T18:00:00Z')), 1);
   assert.throws(() => calculateOutstationFare('BIKE', 100));
   const d = (s) => new Date(s);
   assert.strictEqual(outstationNights(d('2026-12-20T04:00:00Z'), d('2026-12-20T14:00:00Z')), 0); // same day

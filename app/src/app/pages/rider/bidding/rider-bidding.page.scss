@@ -38,3 +38,5 @@
 .actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; ion-button { margin: 0; height: 48px; font-weight: 800; } }
 
 .hint.radius { color: #facc15; font-weight: 800; }
+
+.fuel { margin: 8px 0 4px; font-size: 13px; font-weight: 800; color: #fde68a; background: rgba(250, 204, 21, 0.12); border-radius: 10px; padding: 6px 10px; }

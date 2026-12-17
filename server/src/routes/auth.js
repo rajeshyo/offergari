@@ -34,10 +34,16 @@ router.post('/register', limiter, async (req, res) => {
   if (await User.exists({ phone })) throw new HttpError(409, 'This number is already registered. Please login.');
 
   // Optional friend's referral code (same role only). A wrong code is an error so the user can fix it.
-  const referrer = await referrals.findReferrer(req.body?.referralCode, role);
+  let favoriteDriver = null;
+  if (role === 'RIDER' && req.body?.referralCode) {
+    const d = await User.findOne({ referralCode: String(req.body.referralCode).trim().toUpperCase() }).select('role partTime isBlocked');
+    if (d && !d.isBlocked && (d.role === 'DRIVER' || d.partTime)) favoriteDriver = d;
+  }
+  const referrer = favoriteDriver ? null : await referrals.findReferrer(req.body?.referralCode, role);
 
   const doc = { name: String(name).trim(), phone, password: String(password), role };
   if (referrer) Object.assign(doc, { referredBy: referrer._id, referralState: 'PENDING' });
+  if (favoriteDriver) doc.favoriteDriverId = favoriteDriver._id;
   if (accept === true) Object.assign(doc, { termsAcceptedAt: new Date(), termsVersion: String(req.body?.termsVersion || '').slice(0, 20) });
   if (role === 'DRIVER') {
     if (!VEHICLE_TYPES.includes(vehicleType)) throw new HttpError(400, 'Select your vehicle type');

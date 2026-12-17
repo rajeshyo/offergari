@@ -7,10 +7,11 @@ export class AlertSoundService {
   private audio: HTMLAudioElement | null = null;
   private vibrateTimer: ReturnType<typeof setInterval> | null = null;
 
-  start(): void {
+  /** kind 'long': distinct chime for gold long trips (over 8 km / outstation). */
+  start(kind: 'ride' | 'long' = 'ride'): void {
     this.stop();
     try {
-      this.audio = new Audio('assets/sounds/ride_alert.wav');
+      this.audio = new Audio(kind === 'long' ? 'assets/sounds/long_trip.wav' : 'assets/sounds/ride_alert.wav');
       this.audio.loop = true;
       this.audio.volume = 1;
       void this.audio.play().catch(() => undefined);

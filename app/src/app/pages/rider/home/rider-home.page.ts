@@ -51,6 +51,7 @@ import { DualModeService } from '../../../core/dual-mode.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
 import { ConfigService } from '../../../core/config.service';
+import { FavDriver, QrScanComponent } from '../../../shared/qr-scan.component';
 import { I18nService, TranslatePipe, OgDatePipe, ZonePipe } from '../../../core/i18n.service';
 import { LocationService } from '../../../core/location.service';
 import { FareEstimate, Landmark, ParcelItem, PaymentMode, Ride, ServiceType, VehicleType } from '../../../core/models';
@@ -367,6 +368,8 @@ export class RiderHomePage {
       /* offline: stay */
     }
     void this.loadPenalty();
+    void this.loadFav();
+    void this.loadStreak();
     // Prices may have changed in the admin panel since the app was opened.
     void this.config.load();
     if (this.pickup() && this.drop()) void this.loadEstimates();
@@ -491,6 +494,60 @@ export class RiderHomePage {
 
   perKm(t: VehicleType): number | null {
     return this.estimates().find((e) => e.vehicleType === t)?.perKm ?? null;
+  }
+
+  /** Driver whose QR I scanned: my requests go to them first. */
+  favDriver = signal<FavDriver | null>(null);
+  /** First "every N rides" partner voucher: progress strip on the home screen. */
+  streak = signal<{ partner: string; title: string; unlockCount: number; progress: number; available: number } | null>(null);
+
+  async loadFav() {
+    try {
+      const { driver } = await this.api.get<{ driver: FavDriver | null }>('/api/riders/favorite-driver');
+      this.favDriver.set(driver);
+    } catch {
+      /* offline */
+    }
+  }
+
+  async scanDriver() {
+    const m = await this.modal.create({ component: QrScanComponent });
+    await m.present();
+    const { data } = await m.onWillDismiss<FavDriver | null>();
+    if (data) this.favDriver.set(data);
+  }
+
+  async removeFav() {
+    const d = this.favDriver();
+    if (!d || !(await this.ui.confirm(this.i18n.t('fav.mine'), this.i18n.t('fav.removeQ', { name: d.name })))) return;
+    try {
+      await this.api.delete('/api/riders/favorite-driver');
+      this.favDriver.set(null);
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  async loadStreak() {
+    try {
+      const { coupons } = await this.api.get<{ coupons: { repeat?: boolean; partner: string; title: string; unlockCount: number; progress: number; available?: number }[] }>('/api/coupons');
+      const c = coupons.find((x) => x.repeat);
+      this.streak.set(c ? { partner: c.partner, title: c.title, unlockCount: c.unlockCount, progress: c.progress, available: c.available ?? 0 } : null);
+    } catch {
+      this.streak.set(null);
+    }
+  }
+
+  openRewards() {
+    void this.router.navigateByUrl('/rider/refer');
+  }
+
+  outNightCharge(): number {
+    return this.outInfo()?.nightCharge || (this.config.config() as any).outstation?.nightCharge || 300;
+  }
+
+  outKmPerDay(): number {
+    return (this.config.config() as any).outstation?.kmPerDay || 250;
   }
 
   /** City rate card from the admin panel (falls back to the built-in minimum). */

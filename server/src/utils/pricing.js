@@ -79,9 +79,26 @@ function calculateFare(vehicleType, distanceKm, at = new Date()) {
 /* ---------------- Outstation (Kolkata -> Burdwan, Bolpur, Digha ...) ---------------- */
 
 /** Cabs only, cheaper per-km than city rides. Tolls / parking / state tax are paid by the rider. */
-const DEFAULT_OUTSTATION = Object.freeze({ rates: Object.freeze({ CAB: 12, CAB_AC: 14, CAB_XL: 18 }), minKm: 50, nightCharge: 300 });
+const DEFAULT_OUTSTATION = Object.freeze({
+  rates: Object.freeze({ CAB: 12, CAB_AC: 14, CAB_XL: 18 }),
+  // driver slider limits per km (admin-editable)
+  limits: Object.freeze({ CAB: Object.freeze({ min: 11, max: 14 }), CAB_AC: Object.freeze({ min: 13, max: 17 }), CAB_XL: Object.freeze({ min: 16, max: 22 }) }),
+  minKm: 50, // one way: billed at least this
+  kmPerDay: 250, // round trip: billed at least 250 km for every day
+  nightCharge: 300, // driver night allowance (11 PM - 5 AM), per night
+  nightMin: 250,
+  nightMax: 300,
+});
 /** Live outstation settings (admin-editable): per-km rate per cab, minimum billed km one way, driver allowance per night. */
-const OUTSTATION = { rates: { ...DEFAULT_OUTSTATION.rates }, minKm: DEFAULT_OUTSTATION.minKm, nightCharge: DEFAULT_OUTSTATION.nightCharge };
+const OUTSTATION = {
+  rates: { ...DEFAULT_OUTSTATION.rates },
+  limits: JSON.parse(JSON.stringify(DEFAULT_OUTSTATION.limits)),
+  minKm: DEFAULT_OUTSTATION.minKm,
+  kmPerDay: DEFAULT_OUTSTATION.kmPerDay,
+  nightCharge: DEFAULT_OUTSTATION.nightCharge,
+  nightMin: DEFAULT_OUTSTATION.nightMin,
+  nightMax: DEFAULT_OUTSTATION.nightMax,
+};
 const OUTSTATION_RATE = OUTSTATION.rates;
 const OUTSTATION_TYPES = Object.keys(DEFAULT_OUTSTATION.rates);
 const OUTSTATION_MIN_TRIP_KM = 20; // shorter than this is a city ride
@@ -89,23 +106,41 @@ const OUTSTATION_MAX_TRIP_KM = 600;
 
 const roundTo10 = (n) => Math.round(n / 10) * 10;
 
-/** Nights away on a round trip = calendar days (IST) between start and return. */
+const IST_MS = 330 * 60000;
+const istDay = (d) => Math.floor((d.getTime() + IST_MS) / 86400000); // IST calendar day number
+
+/** Night allowance count: how many 11 PM - 5 AM (IST) nights the trip touches. */
 function outstationNights(start, ret) {
-  if (!ret) return 0;
-  const day = (d) => Math.floor((d.getTime() + 330 * 60000) / 86400000); // IST calendar day
-  return Math.max(0, day(ret) - day(start));
+  if (!ret || !start || ret <= start) return 0;
+  let n = 0;
+  for (let d = istDay(start) - 1; d <= istDay(ret); d++) {
+    const from = d * 86400000 - IST_MS + 23 * 3600000; // 11 PM IST of day d
+    const to = from + 6 * 3600000; // 5 AM next morning
+    if (start.getTime() < to && ret.getTime() > from) n++;
+  }
+  return n;
+}
+
+/** Calendar days (IST) a round trip covers, start and return day included. */
+function outstationDays(start, ret) {
+  if (!ret || !start) return 1;
+  return Math.max(1, istDay(ret) - istDay(start) + 1);
 }
 
 /**
  * @param {string} vehicleType CAB | CAB_AC | CAB_XL
  * @param {number} distanceKm one-way road distance
- * @param {{roundTrip?: boolean, nights?: number}} [opts]
+ * @param {{roundTrip?: boolean, nights?: number, days?: number, perKm?: number, nightCharge?: number}} [opts]
+ *   perKm / nightCharge: a driver's own rates ("counter with my rate"); default the admin rates.
  */
-function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, nights = 0 } = {}) {
-  const rate = OUTSTATION_RATE[vehicleType];
-  if (!rate) throw new Error(`Not available for outstation: ${vehicleType}`);
-  const billKm = Math.max(OUTSTATION.minKm, distanceKm) * (roundTrip ? 2 : 1);
-  const recommendedFare = roundTo10(billKm * rate + (roundTrip ? nights * OUTSTATION.nightCharge : 0));
+function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, nights = 0, days = 1, perKm, nightCharge } = {}) {
+  const rate = perKm ?? OUTSTATION_RATE[vehicleType];
+  if (!OUTSTATION_RATE[vehicleType]) throw new Error(`Not available for outstation: ${vehicleType}`);
+  const night = nightCharge ?? OUTSTATION.nightCharge;
+  const billKm = roundTrip
+    ? Math.max(Math.max(OUTSTATION.minKm, distanceKm) * 2, OUTSTATION.kmPerDay * Math.max(1, days))
+    : Math.max(OUTSTATION.minKm, distanceKm);
+  const recommendedFare = roundTo10(billKm * rate + (roundTrip ? nights * night : 0));
   return {
     vehicleType,
     distanceKm,
@@ -115,6 +150,8 @@ function calculateOutstationFare(vehicleType, distanceKm, { roundTrip = false, n
     perKm: rate,
     roundTrip: !!roundTrip,
     nights: roundTrip ? nights : 0,
+    days: roundTrip ? Math.max(1, days) : 1,
+    billKm: round(billKm, 1),
   };
 }
 
@@ -133,9 +170,11 @@ function applyOverrides({ cityRates = {}, outstation = {} } = {}) {
     const d = DEFAULT_RATE_CARD[vt];
     RATE_CARD[vt] = { ...d, base: o.base ?? d.base, perKm: o.perKm ?? d.perKm, min: o.min ?? d.min };
   }
-  for (const vt of OUTSTATION_TYPES) OUTSTATION.rates[vt] = outstation.rates?.[vt] ?? DEFAULT_OUTSTATION.rates[vt];
-  OUTSTATION.minKm = outstation.minKm ?? DEFAULT_OUTSTATION.minKm;
-  OUTSTATION.nightCharge = outstation.nightCharge ?? DEFAULT_OUTSTATION.nightCharge;
+  for (const vt of OUTSTATION_TYPES) {
+    OUTSTATION.rates[vt] = outstation.rates?.[vt] ?? DEFAULT_OUTSTATION.rates[vt];
+    OUTSTATION.limits[vt] = { ...DEFAULT_OUTSTATION.limits[vt], ...(outstation.limits?.[vt] || {}) };
+  }
+  for (const k of ['minKm', 'kmPerDay', 'nightCharge', 'nightMin', 'nightMax']) OUTSTATION[k] = outstation[k] ?? DEFAULT_OUTSTATION[k];
 }
 
 /** Fare estimates for every vehicle type between two landmarks. */
@@ -173,6 +212,8 @@ module.exports = {
   OUTSTATION_MIN_TRIP_KM,
   OUTSTATION_MAX_TRIP_KM,
   outstationNights,
+  outstationDays,
+  calculateOutstationFare,
   calculateOutstationFare,
   estimateOutstation,
 };

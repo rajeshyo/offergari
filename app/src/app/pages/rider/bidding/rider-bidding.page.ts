@@ -41,16 +41,18 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
   ride = signal<Ride | null>(null);
   bids = signal<CounterBid[]>([]);
   now = signal(Date.now());
-  /** Search ring right now: 1 km in the first minute, then 2 km, then 3 km. */
+  /** Current search wave radius from the server (0.5 -> 1.2 -> 2.5 -> 3 km), shown as "500 m" / "1.2 km". */
   radiusKm = computed(() => {
-    const r = this.ride();
-    if (!r) return null;
-    const rings = this.config.config().searchRings;
-    if (!rings?.km?.length) return r.searchRadiusKm ?? null;
-    const start = new Date(r.dispatchedAt || r.createdAt || Date.now()).getTime();
-    const i = Math.min(rings.km.length - 1, Math.max(0, Math.floor((this.now() - start) / (rings.stepSec * 1000))));
-    return Math.max(rings.km[i], r.searchRadiusKm ?? 0);
+    const km = this.ride()?.searchRadiusKm;
+    if (!km || this.favWindow()) return null;
+    return km < 1 ? Math.round(km * 1000) + ' m' : km + ' km';
   });
+  /** Favourite driver (scanned QR) is seeing the request alone right now. */
+  favWindow = computed(() => {
+    const u = this.ride()?.favoriteUntil;
+    return !!u && new Date(u).getTime() > this.now();
+  });
+  favName = signal('');
   busy = signal<string | null>(null);
 
   liveBids = computed(() =>
@@ -72,6 +74,10 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
     const fromNav = this.router.getCurrentNavigation()?.extras.state?.['ride'] as Ride | undefined;
     if (fromNav) this.ride.set(fromNav);
     void this.sync();
+    void this.api
+      .get<{ driver: { name: string } | null }>('/api/riders/favorite-driver')
+      .then((x) => this.favName.set(x.driver?.name ?? ''))
+      .catch(() => undefined);
 
     this.tick = setInterval(() => this.now.set(Date.now()), 1000);
 
@@ -86,6 +92,15 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
       this.socket.on<Ride>('ride_confirmed').subscribe((ride) => {
         if (ride._id === this.rideId) this.goToRide(ride);
       })
+    );
+    this.subs.add(
+      this.socket
+        .on<{ rideId: string; radiusKm: number; fuelBonus: number; offeredFare: number; wave: number }>('search_wave')
+        .subscribe((w) => {
+          const r = this.ride();
+          if (!r || w.rideId !== this.rideId) return;
+          this.ride.set({ ...r, searchRadiusKm: w.radiusKm, fuelBonus: w.fuelBonus, offeredFare: w.offeredFare, wave: w.wave });
+        })
     );
     this.subs.add(
       this.socket.on<Ride>('ride_expired').subscribe((ride) => {

@@ -810,6 +810,7 @@ const couponFields = (b = {}) => {
   for (const k of ['partner', 'title', 'details', 'code']) if (b[k] !== undefined) out[k] = String(b[k]).trim();
   if (b.unlockType !== undefined) out.unlockType = b.unlockType;
   if (b.unlockCount !== undefined) out.unlockCount = Math.max(0, Math.round(Number(b.unlockCount) || 0));
+  if (b.repeat !== undefined) out.repeat = b.repeat === true || b.repeat === 'true' || b.repeat === 'on';
   if (b.validUntil !== undefined) out.validUntil = b.validUntil ? new Date(b.validUntil) : null;
   if (b.isActive !== undefined) out.isActive = truthy(b.isActive);
   if (b.sortOrder !== undefined) out.sortOrder = Number(b.sortOrder) || 0;

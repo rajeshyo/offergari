@@ -13,6 +13,8 @@ const couponSchema = new mongoose.Schema(
     code: { type: String, required: true, trim: true, maxlength: 30 },
     unlockType: { type: String, enum: ['REFERRALS', 'RIDES', 'FREE'], default: 'RIDES' },
     unlockCount: { type: Number, default: 1, min: 0, max: 1000 },
+    // RIDES only: a new voucher every unlockCount rides (5-ride streak), each used once at the shop
+    repeat: { type: Boolean, default: false },
     validUntil: { type: Date, default: null },
     isActive: { type: Boolean, default: true },
     sortOrder: { type: Number, default: 0 },

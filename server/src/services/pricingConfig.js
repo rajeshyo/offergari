@@ -63,14 +63,30 @@ function build(stored = {}) {
     const o = stored.cityRates?.[vt] || {};
     cityRates[vt] = { base: o.base ?? d.base, perKm: o.perKm ?? d.perKm, min: o.min ?? d.min };
   }
+  // Driver rate-card slider limits per vehicle (default: 70% - 150% of the city fare).
+  const driverRates = {};
+  for (const vt of pricing.VEHICLE_TYPES) {
+    const c = cityRates[vt];
+    const o = stored.driverRates?.[vt] || {};
+    driverRates[vt] = {
+      minBase: o.minBase ?? Math.round(c.base * 0.7),
+      maxBase: o.maxBase ?? Math.round(c.base * 1.5),
+      minPerKm: o.minPerKm ?? Math.round(c.perKm * 0.7 * 2) / 2,
+      maxPerKm: o.maxPerKm ?? Math.round(c.perKm * 1.5 * 2) / 2,
+    };
+  }
   const D = pricing.DEFAULT_OUTSTATION;
   const so = stored.outstation || {};
   const outstation = {
     rates: Object.fromEntries(Object.keys(D.rates).map((vt) => [vt, so.rates?.[vt] ?? D.rates[vt]])),
+    limits: Object.fromEntries(Object.keys(D.limits).map((vt) => [vt, { ...D.limits[vt], ...(so.limits?.[vt] || {}) }])),
     minKm: so.minKm ?? D.minKm,
+    kmPerDay: so.kmPerDay ?? D.kmPerDay,
     nightCharge: so.nightCharge ?? D.nightCharge,
+    nightMin: so.nightMin ?? D.nightMin,
+    nightMax: so.nightMax ?? D.nightMax,
   };
-  return { passPrices, cityRates, outstation };
+  return { passPrices, cityRates, driverRates, outstation };
 }
 
 async function load() {
@@ -96,7 +112,23 @@ async function updatePricing(patch = {}) {
     if (!next.cityRates[vt]) continue;
     for (const f of ['base', 'perKm', 'min']) if (r?.[f] !== undefined) next.cityRates[vt][f] = int(r[f], 0, 5000, `${vt} ${f}`);
   }
+  for (const [vt, r] of Object.entries(patch.driverRates || {})) {
+    if (!next.driverRates[vt]) continue;
+    for (const f of ['minBase', 'maxBase', 'minPerKm', 'maxPerKm']) if (r?.[f] !== undefined) next.driverRates[vt][f] = int(r[f], 0, 5000, `${vt} driver ${f}`);
+  }
+  for (const [vt, r] of Object.entries(next.driverRates)) {
+    if (r.minBase > r.maxBase || r.minPerKm > r.maxPerKm) throw new HttpError(400, `${vt}: the minimum must not be above the maximum`);
+  }
   const o = patch.outstation || {};
+  for (const [vt, l] of Object.entries(o.limits || {})) {
+    if (!next.outstation.limits[vt]) continue;
+    for (const f of ['min', 'max']) if (l?.[f] !== undefined) next.outstation.limits[vt][f] = int(l[f], 1, 500, `Outstation ${vt} ${f} per km`);
+    if (next.outstation.limits[vt].min > next.outstation.limits[vt].max) throw new HttpError(400, `Outstation ${vt}: the minimum must not be above the maximum`);
+  }
+  if (o.kmPerDay !== undefined) next.outstation.kmPerDay = int(o.kmPerDay, 0, 1000, 'Outstation km per day');
+  if (o.nightMin !== undefined) next.outstation.nightMin = int(o.nightMin, 0, 5000, 'Night allowance minimum');
+  if (o.nightMax !== undefined) next.outstation.nightMax = int(o.nightMax, 0, 5000, 'Night allowance maximum');
+  if (next.outstation.nightMin > next.outstation.nightMax) throw new HttpError(400, 'Night allowance: the minimum must not be above the maximum');
   for (const [vt, v] of Object.entries(o.rates || {})) if (next.outstation.rates[vt] !== undefined) next.outstation.rates[vt] = int(v, 1, 500, `Outstation ${vt} per km`);
   if (o.minKm !== undefined) next.outstation.minKm = int(o.minKm, 0, 500, 'Outstation minimum km');
   if (o.nightCharge !== undefined) next.outstation.nightCharge = int(o.nightCharge, 0, 5000, 'Night allowance');

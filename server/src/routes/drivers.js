@@ -14,6 +14,7 @@ const passes = require('../services/passes');
 
 const DOC_MAX_BYTES = 3 * 1024 * 1024;
 const HEADING_HOURS = 4;
+const GOING_HOME_MIN = 45; // "Going home" filter lasts 45 minutes
 
 const router = express.Router();
 router.use(requireAuth, requireRole('DRIVER'));
@@ -160,14 +161,46 @@ router.post('/documents', async (req, res) => {
   res.status(201).json(await verification.uploadDocument(req.user, type, image));
 });
 
+/** GET /api/drivers/my-rate — my rate card (Saver / Peak), admin limits and the default preset. */
+router.get('/my-rate', async (req, res) => {
+  res.json({ rate: await require('../services/driverRates').profileOf(req.user) });
+});
+
+/** PUT /api/drivers/my-rate { mode?, saver?: {base, perKm}, peak?: {base, perKm}, outPerKm?, outNight? } */
+router.put('/my-rate', async (req, res) => {
+  res.json({ rate: await require('../services/driverRates').update(req.user, req.body || {}) });
+});
+
+/** GET /api/drivers/my-qr — my code + booking link for passengers (QR on the phone). */
+router.get('/my-qr', async (req, res) => {
+  const code = await require('../services/referrals').ensureCode(req.user);
+  const regulars = await User.countDocuments({ favoriteDriverId: req.user._id });
+  res.json({ code, link: `${config.publicUrl}/d/${code}`, regulars, firstSec: config.favoriteFirstSec });
+});
+
+/** PUT /api/drivers/home { lat, lng, name } — save my home place for "Going home". */
+router.put('/home', async (req, res) => {
+  const la = Number(req.body?.lat);
+  const ln = Number(req.body?.lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) throw new HttpError(400, 'Choose your home area');
+  req.user.homePlace = { lat: la, lng: ln, name: String(req.body?.name || 'Home').slice(0, 80) };
+  await req.user.save();
+  res.json({ homePlace: req.user.homePlace });
+});
+
 /**
- * PUT /api/drivers/heading  { lat, lng, name } | { clear: true }
+ * PUT /api/drivers/heading  { lat, lng, name } | { clear: true } | { goingHome: true }
+ * goingHome: rides towards my saved home place only, for GOING_HOME_MIN minutes.
  * "On my way": for the next 4 hours only rides along the way to this place are offered.
  */
 router.put('/heading', async (req, res) => {
-  const { lat, lng, name, clear } = req.body || {};
+  const { lat, lng, name, clear, goingHome } = req.body || {};
   if (clear) {
     req.user.heading = undefined;
+  } else if (goingHome) {
+    const h = req.user.homePlace;
+    if (!h || h.lat == null) throw new HttpError(400, 'Save your home area first', 'NO_HOME');
+    req.user.heading = { lat: h.lat, lng: h.lng, name: h.name, home: true, until: new Date(Date.now() + GOING_HOME_MIN * 60000) };
   } else {
     const la = Number(lat);
     const ln = Number(lng);

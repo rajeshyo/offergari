@@ -77,9 +77,30 @@ const userSchema = new mongoose.Schema(
     },
     // "On my way": only get rides along the way to this place (expires)
     heading: {
-      type: new mongoose.Schema({ lat: Number, lng: Number, name: String, until: Date }, { _id: false }),
+      type: new mongoose.Schema({ lat: Number, lng: Number, name: String, until: Date, home: Boolean }, { _id: false }),
       default: undefined,
     },
+    // "Going home" place, saved once
+    homePlace: {
+      type: new mongoose.Schema({ lat: Number, lng: Number, name: String }, { _id: false }),
+      default: undefined,
+    },
+    // Driver's own rate card (two profiles, 1-tap switch). Filled with the admin defaults when first read.
+    myRate: {
+      type: new mongoose.Schema(
+        {
+          mode: { type: String, enum: ['SAVER', 'PEAK'], default: 'SAVER' },
+          saver: { base: Number, perKm: Number },
+          peak: { base: Number, perKm: Number },
+          outPerKm: Number, // outstation cabs
+          outNight: Number, // night allowance
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    // Rider: driver whose QR they joined / scanned (gets their requests first)
+    favoriteDriverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // Browser (website) push subscriptions
     webPushSubs: {

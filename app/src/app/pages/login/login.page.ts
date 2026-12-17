@@ -55,6 +55,13 @@ export class LoginPage {
 
   constructor() {
     addIcons({ personOutline, carOutline, eyeOutline, eyeOffOutline });
+    // Opened from a driver's QR / link (/d/CODE): rider sign-up with the driver's code (driver becomes their favourite).
+    const fav = new URLSearchParams(location.search).get('fav');
+    if (fav) {
+      this.role.set('RIDER');
+      this.mode.set('register');
+      this.referralCode = fav.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    }
   }
 
   /** Keep only digits, max 10. */

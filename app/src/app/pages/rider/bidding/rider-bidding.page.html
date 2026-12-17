@@ -34,6 +34,9 @@
             <ion-icon slot="start" name="flash-outline"></ion-icon>+₹10 {{ 'bidding.boost' | t }}
           </ion-button>
         </div>
+        @if (r.fuelBonus) {
+          <div class="fuel" data-test="fuel-bonus">{{ 'wave.fuel' | t: { n: r.fuelBonus } }}</div>
+        }
         <og-countdown-bar [until]="r.searchExpiresAt" [total]="config.config().searchWindowSec" [thick]="true"></og-countdown-bar>
       </div>
     }
@@ -45,9 +48,11 @@
         <div class="core">🛺</div>
       </div>
       <p class="hint">{{ 'bidding.searching' | t }}</p>
-      @if (radiusKm(); as km) {
-        <p class="hint radius" data-test="search-radius">📡 {{ 'search.radius' | t: { km: km } }}</p>
-        <p class="hint small">{{ 'search.rings' | t }}</p>
+      @if (favWindow() && favName()) {
+        <p class="hint radius" data-test="search-fav">{{ 'wave.fav' | t: { name: favName() } }}</p>
+      } @else if (radiusKm(); as km) {
+        <p class="hint radius" data-test="search-radius">📡 {{ 'wave.radius' | t: { km: km } }}</p>
+        <p class="hint small">{{ 'wave.note' | t }}</p>
       }
       <p class="hint small">{{ 'bidding.searchHint' | t }}</p>
     } @else {

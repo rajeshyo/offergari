@@ -103,7 +103,11 @@ const baseRide = (ride) => ({
   paymentMode: ride.paymentMode,
   isNightSurge: ride.isNightSurge,
   searchExpiresAt: ride.searchExpiresAt,
-  searchRadiusKm: ride.status === 'BIDDING' ? dispatch.searchRadiusKm(ride) : null,
+  searchRadiusKm: ride.status === 'BIDDING' ? (dispatch.inFavoriteWindow(ride) ? null : dispatch.searchRadiusKm(ride)) : null,
+  wave: ride.wave || 0,
+  fuelBonus: ride.fuelBonus || 0,
+  favoriteFirst: ride.status === 'BIDDING' && dispatch.inFavoriteWindow(ride),
+  favoriteUntil: ride.favoriteUntil || null,
   acceptedAt: ride.acceptedAt,
   arrivedAt: ride.arrivedAt,
   startedAt: ride.startedAt,
@@ -298,8 +302,22 @@ async function createRide(rider, input) {
   });
 
   if (scheduledAt) return { ride: await riderView(ride), driversAlerted: 0, scheduled: true };
+  await giveFavoriteFirstLook(ride, rider);
   const driversAlerted = await dispatch.dispatchRide(ride, rider);
   return { ride: await riderView(ride), driversAlerted };
+}
+
+/**
+ * Rider's favourite driver (joined / scanned the driver's QR) gets the request alone for a few seconds,
+ * only when that driver can take it right now (online, free, within the full search radius).
+ */
+async function giveFavoriteFirstLook(ride, rider) {
+  if (!rider?.favoriteDriverId || !config.favoriteFirstSec) return;
+  const all = await dispatch.findEligibleDrivers(ride, { radiusKm: config.dispatchRadiusKm });
+  if (!all.some((e) => e.driver._id.equals(rider.favoriteDriverId))) return;
+  ride.favoriteDriverId = rider.favoriteDriverId;
+  ride.favoriteUntil = new Date(Date.now() + config.favoriteFirstSec * 1000);
+  await Ride.updateOne({ _id: ride._id }, { $set: { favoriteDriverId: ride.favoriteDriverId, favoriteUntil: ride.favoriteUntil } });
 }
 
 /** Rider raises the offer (+₹10 boost) and re-alerts drivers. The 5-minute search limit stays. */
@@ -331,11 +349,11 @@ async function boostRide(rider, { rideId, amount = 10 }) {
 /*  Driver: counter bid / accept offer                                */
 /* ------------------------------------------------------------------ */
 
-async function counterBid(driver, { rideId, increment }) {
+async function counterBid(driver, { rideId, increment, myRate = false }) {
   assertRole(driver, 'DRIVER');
   assertDriverCanWork(driver);
   const inc = Number(increment);
-  if (![10, 20, 30, 40, 50].includes(inc)) throw new HttpError(400, 'Counter bid must be +₹10 to +₹50');
+  if (!myRate && ![10, 20, 30, 40, 50].includes(inc)) throw new HttpError(400, 'Counter bid must be +₹10 to +₹50');
 
   const ride = await loadRide(rideId);
   if (ride.status !== 'BIDDING') throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
@@ -344,7 +362,12 @@ async function counterBid(driver, { rideId, increment }) {
   }
   if (await activeRideFor(driver)) throw new HttpError(409, 'Finish your current trip first');
 
-  const amount = ride.offeredFare + inc;
+  let amount = ride.offeredFare + inc;
+  if (myRate) {
+    // 1-tap "counter with my rate": the price comes from the driver's own rate card (server-side).
+    amount = await require('./driverRates').counterFor(driver, ride);
+    if (!amount) throw new HttpError(409, "Your rate is not above the rider's offer: just accept it", 'RATE_NOT_HIGHER');
+  }
   const distanceToPickupKm =
     driver.currentLat != null
       ? round(haversineKm(driver.currentLat, driver.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng), 1)
@@ -491,7 +514,7 @@ async function declineBid(rider, { rideId, driverId }) {
       driver.currentLat != null
         ? round(haversineKm(driver.currentLat, driver.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng), 1)
         : null;
-    dispatch.alertDriver(driver, ride, rider, d, { declinedAmount, again: true });
+    await dispatch.alertDriver(driver, ride, rider, d, { declinedAmount, again: true }).catch(() => null);
   }
   return { ok: true };
 }

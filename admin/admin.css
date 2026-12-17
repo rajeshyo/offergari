@@ -155,3 +155,7 @@ dialog:has(.doc-grid) { width: min(760px, calc(100vw - 32px)); }
 .price-table input.num { width: 92px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--charcoal); color: inherit; font-weight: 700; }
 .price-table td { vertical-align: middle; }
 #price-form h2 { margin-top: 18px; }
+
+.minmax { display: flex; align-items: center; gap: 4px; }
+.minmax span { color: var(--muted, #9ca3af); }
+.minmax .num { width: 76px; }

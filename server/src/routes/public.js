@@ -26,7 +26,7 @@ router.get('/config', async (_req, res) => {
     companyUpiName: settings.companyUpiName,
     passPlans: config.passPlans,
     rateCard: RATE_CARD,
-    outstation: { rates: OUTSTATION.rates, nightCharge: OUTSTATION.nightCharge, minKm: OUTSTATION.minKm },
+    outstation: { rates: OUTSTATION.rates, nightCharge: OUTSTATION.nightCharge, minKm: OUTSTATION.minKm, kmPerDay: OUTSTATION.kmPerDay },
     bidFloorRatio: BID_FLOOR_RATIO,
     lateCancelMinutes: config.lateCancelMinutes,
     lateCancelPenalty: config.lateCancelPenalty,

@@ -156,6 +156,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.alerts.start();
+    void this.loadRateMode();
     this.presence.restore();
     this.subs.add(
       this.socket.on<{ riderName: string; amount: number }>('penalty_paid_claim').subscribe((e) => {
@@ -340,6 +341,8 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         { text: this.i18n.t('menu.earnings'), icon: 'wallet-outline', handler: () => this.openEarnings() },
         { text: this.i18n.t('menu.history'), icon: 'time-outline', handler: () => void this.router.navigateByUrl('/driver/history') },
         { text: '🎁 ' + this.i18n.t('menu.refer'), icon: 'gift-outline', handler: () => void this.router.navigateByUrl('/driver/refer') },
+        { text: this.i18n.t('rate.menu'), icon: 'cash-outline', handler: () => void this.router.navigateByUrl('/driver/my-rate') },
+        { text: this.i18n.t('qr.menu'), icon: 'person-circle-outline', handler: () => void this.router.navigateByUrl('/driver/my-qr') },
         { text: this.i18n.t('menu.addPlaceHere'), icon: 'location-outline', handler: () => void this.addPlace() },
         { text: this.i18n.t('menu.terms'), icon: 'document-text-outline', handler: () => void this.router.navigateByUrl('/legal/terms') },
         { text: this.i18n.t('menu.privacy'), icon: 'shield-checkmark-outline', handler: () => void this.router.navigateByUrl('/legal/privacy') },
@@ -383,6 +386,65 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
       void this.alerts.fetchOpen();
     } catch (e) {
       await this.ui.error(e);
+    }
+  }
+
+  /** Saver / Peak rate profile in use (1-tap switch on the dashboard). */
+  rateMode = signal<'SAVER' | 'PEAK' | null>(null);
+
+  async loadRateMode() {
+    try {
+      const { rate } = await this.api.get<{ rate: { mode: 'SAVER' | 'PEAK' } }>('/api/drivers/my-rate');
+      this.rateMode.set(rate.mode);
+    } catch {
+      /* offline: hide the switch */
+    }
+  }
+
+  async switchRate(mode: 'SAVER' | 'PEAK') {
+    if (this.rateMode() === mode) return;
+    const before = this.rateMode();
+    this.rateMode.set(mode);
+    try {
+      await this.api.put('/api/drivers/my-rate', { mode });
+      await this.ui.toast(this.i18n.t('rate.switched', { mode: this.i18n.t(mode === 'SAVER' ? 'rate.saver' : 'rate.peak') }), 'success');
+    } catch (e) {
+      this.rateMode.set(before);
+      await this.ui.error(e);
+    }
+  }
+
+  openMyRate() {
+    void this.router.navigateByUrl('/driver/my-rate');
+  }
+
+  /** "Going home (বাড়ির পথে)": rides towards the saved home area only, for 45 minutes. */
+  async goingHome() {
+    if (!this.data()?.user.homePlace && !(await this.pickHome())) return;
+    try {
+      const { heading } = await this.api.put<{ heading: User['heading'] }>('/api/drivers/heading', { goingHome: true });
+      this.patchHeading(heading ?? null);
+      await this.ui.toast(this.i18n.t('home.goingOn', { name: heading?.name ?? '', time: new Date(heading!.until).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) }), 'success', 3500);
+      void this.alerts.fetchOpen();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  /** Choose / change the home area. Returns true when saved. */
+  async pickHome(): Promise<boolean> {
+    const m = await this.modalCtrl.create({ component: MapPickerComponent, componentProps: { mode: 'drop' } });
+    await m.present();
+    const { data } = await m.onWillDismiss<Landmark>();
+    if (!data) return false;
+    try {
+      const { homePlace } = await this.api.put<{ homePlace: User['homePlace'] }>('/api/drivers/home', { lat: data.lat, lng: data.lng, name: data.name });
+      const d = this.data();
+      if (d) this.data.set({ ...d, user: { ...d.user, homePlace } });
+      return true;
+    } catch (e) {
+      await this.ui.error(e);
+      return false;
     }
   }
 

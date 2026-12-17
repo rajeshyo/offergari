@@ -17,16 +17,21 @@ const { rideAlertData } = require('./rideAlertPush');
 const ACTIVE = Ride.ACTIVE_STATUSES;
 
 /**
- * Search radius right now for a live request: 1 km in the first minute, then 2 km, then 3 km
- * (never above DISPATCH_RADIUS_KM).
+ * Wave-by-wave search (config.searchWaves): 0.5 km -> 1.2 km (+ Rs 10 pickup fuel bonus) -> 2.5 km -> 3 km.
+ * The wave is stored on the ride (ride.wave) and moved on by advanceWave(): by time, or at once when a wave
+ * has no driver at all (the rider never waits for an empty circle).
  */
-function searchRadiusKm(ride, now = Date.now()) {
-  const start = new Date(ride.dispatchedAt || ride.createdAt || now).getTime();
-  const step = Math.max(1, config.searchRingSec) * 1000;
-  const rings = config.searchRingsKm;
-  const i = Math.min(rings.length - 1, Math.max(0, Math.floor((now - start) / step)));
-  return Math.min(rings[i], config.dispatchRadiusKm);
+const WAVES = config.searchWaves;
+const LAST_WAVE = WAVES.length - 1;
+function searchRadiusKm(ride) {
+  const w = WAVES[Math.min(LAST_WAVE, Math.max(0, ride.wave || 0))];
+  return Math.min(w.km, config.dispatchRadiusKm);
 }
+/** Favourite driver's private window is still open. */
+const inFavoriteWindow = (ride, now = Date.now()) =>
+  !!ride.favoriteDriverId && !!ride.favoriteUntil && new Date(ride.favoriteUntil).getTime() > now;
+/** A trip that gets the gold "long trip" alert. */
+const isLongTrip = (ride) => ride.tripType === 'OUTSTATION' || (ride.distanceKm || 0) > config.longTripKm;
 
 /** rideId:driverId -> last time this driver was alerted for this ride (to re-show missed requests). */
 const lastAlert = new Map();
@@ -82,7 +87,7 @@ function alongTheWay(driver, ride, distanceToPickupKm) {
 /**
  * @returns {Promise<Array<{driver: any, distanceToPickupKm: number}>>}
  */
-async function findEligibleDrivers(ride) {
+async function findEligibleDrivers(ride, { radiusKm } = {}) {
   const now = new Date();
   const pickup = ride.pickupLandmark;
   const base = {
@@ -106,7 +111,7 @@ async function findEligibleDrivers(ride) {
     }
   }
   if (!byRoute) {
-    radius = searchRadiusKm(ride);
+    radius = radiusKm ?? searchRadiusKm(ride);
     const box = boundingBox(pickup.lat, pickup.lng, radius);
     candidates = await User.find({
       ...base,
@@ -148,6 +153,8 @@ function alertPayload(ride, rider, distanceToPickupKm) {
     riderRating: rider?.rating ?? 5,
     riderVip: !!rider?.vipUntil && new Date(rider.vipUntil).getTime() > Date.now(),
     alertExpiresAt: new Date(Date.now() + config.driverAlertSec * 1000).toISOString(),
+    longTrip: isLongTrip(ride),
+    fuelBonus: ride.fuelBonus || 0,
     searchExpiresAt: ride.searchExpiresAt,
     serviceType: ride.serviceType || 'RIDE',
     tripType: ride.tripType || 'CITY',
@@ -159,9 +166,10 @@ function alertPayload(ride, rider, distanceToPickupKm) {
 }
 
 /** Socket.IO alert + high-priority FCM push to one driver. */
-function alertDriver(driver, ride, rider, distanceToPickupKm, extra = null) {
-  const payload = { ...alertPayload(ride, rider, distanceToPickupKm), ...(extra || {}) };
+async function alertDriver(driver, ride, rider, distanceToPickupKm, extra = null) {
   markAlerted(ride._id, driver._id);
+  const myRateFare = await require('./driverRates').counterFor(driver, ride).catch(() => null);
+  const payload = { ...alertPayload(ride, rider, distanceToPickupKm), myRateFare, ...(extra || {}) };
   emitToUser(driver._id, 'incoming_ride_alert', payload);
   sendPush(driver, { data: rideAlertData(payload), dataOnly: true, ttlSec: config.driverAlertSec });
   return payload;
@@ -171,11 +179,64 @@ function alertDriver(driver, ride, rider, distanceToPickupKm, extra = null) {
  * Alert every eligible driver who has not yet been notified for this ride.
  * @returns number of newly alerted drivers
  */
+/**
+ * Move the ride to the right wave: by time since the search started (after the favourite driver's window),
+ * and past any wave that has no driver at all. Entering the fuel-bonus wave adds the bonus to the offer once.
+ * Returns true when the wave changed.
+ */
+async function advanceWave(ride, rider) {
+  if (ride.status !== 'BIDDING' || ride.vehicleType === 'TOTO_SHARING' && (await routesServing(ride.pickupLandmark?._id, ride.dropLandmark?._id)).length) return false;
+  const now = Date.now();
+  if (inFavoriteWindow(ride, now)) return false;
+  const start = Math.max(
+    new Date(ride.dispatchedAt || ride.createdAt || now).getTime(),
+    ride.favoriteUntil ? new Date(ride.favoriteUntil).getTime() : 0
+  );
+  const elapsed = (now - start) / 1000;
+  let target = ride.wave || 0;
+  while (target < LAST_WAVE && elapsed >= WAVES[target + 1].fromSec) target++;
+  // Skip empty waves straight away.
+  while (target < LAST_WAVE && !(await findEligibleDrivers(ride, { radiusKm: Math.min(WAVES[target].km, config.dispatchRadiusKm) })).length) target++;
+  if (target === (ride.wave || 0)) return false;
+
+  let bonus = 0;
+  if (!ride.fuelBonus) for (let i = (ride.wave || 0) + 1; i <= target; i++) bonus += WAVES[i].fuelBonus || 0;
+  const update = { $set: { wave: target } };
+  if (bonus) {
+    update.$set.fuelBonus = bonus;
+    update.$inc = { offeredFare: bonus };
+  }
+  const saved = await Ride.findOneAndUpdate({ _id: ride._id, status: 'BIDDING', wave: ride.wave || 0 }, update, { new: true });
+  if (!saved) return false;
+  ride.wave = saved.wave;
+  ride.fuelBonus = saved.fuelBonus;
+  ride.offeredFare = saved.offeredFare;
+  const info = {
+    rideId: ride._id.toString(),
+    wave: saved.wave,
+    radiusKm: searchRadiusKm(saved),
+    fuelBonus: saved.fuelBonus || 0,
+    offeredFare: saved.offeredFare,
+  };
+  emitToUser(ride.riderId, 'search_wave', info);
+  if (bonus) {
+    for (const id of ride.notifiedDriverIds || []) {
+      emitToUser(id, 'ride_updated', { rideId: info.rideId, offeredFare: saved.offeredFare, searchExpiresAt: saved.searchExpiresAt, fuelBonus: info.fuelBonus });
+    }
+  }
+  return true;
+}
+
 async function dispatchRide(ride, rider) {
-  const eligible = await findEligibleDrivers(ride);
+  await advanceWave(ride, rider);
+  const favWindow = inFavoriteWindow(ride);
+  // Favourite driver's private window: only that driver sees it (anywhere in the full search radius).
+  let eligible = await findEligibleDrivers(ride, favWindow ? { radiusKm: config.dispatchRadiusKm } : {});
+  if (favWindow) eligible = eligible.filter((e) => e.driver._id.equals(ride.favoriteDriverId));
   const already = new Set((ride.notifiedDriverIds || []).map(String));
   const fresh = eligible.filter((e) => !already.has(e.driver._id.toString()));
-  for (const { driver, distanceToPickupKm } of fresh) alertDriver(driver, ride, rider, distanceToPickupKm);
+  const fav = (d) => (ride.favoriteDriverId && d._id.equals(ride.favoriteDriverId) ? { favorite: true } : null);
+  await Promise.all(fresh.map(({ driver, distanceToPickupKm }) => alertDriver(driver, ride, rider, distanceToPickupKm, fav(driver))));
 
   // Drivers who saw it earlier but let it time out get it again (until someone takes the ride).
   // Not those waiting on their own counter offer, and not those who tapped "skip".
@@ -187,7 +248,7 @@ async function dispatchRide(ride, rider) {
     const id = driver._id.toString();
     if (!already.has(id) || waiting.has(id)) continue;
     const last = lastAlert.get(ride._id.toString() + ':' + id) || 0;
-    if (now - last >= config.realertSec * 1000) alertDriver(driver, ride, rider, distanceToPickupKm, { again: true });
+    if (now - last >= config.realertSec * 1000) await alertDriver(driver, ride, rider, distanceToPickupKm, { again: true, ...(fav(driver) || {}) });
   }
   if (fresh.length) {
     await Ride.updateOne(
@@ -227,4 +288,4 @@ async function openRidesForDriver(driver) {
   return out.sort((a, b) => vip(b) - vip(a));
 }
 
-module.exports = { searchRadiusKm, markAlerted, alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };
+module.exports = { searchRadiusKm, advanceWave, isLongTrip, inFavoriteWindow, markAlerted, alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };

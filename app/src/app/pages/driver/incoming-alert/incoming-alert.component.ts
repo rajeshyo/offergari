@@ -49,6 +49,8 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
   alertUntil = signal('');
   /** Price the rider said no to (shown as a hint to offer a better one). */
   rejected = signal<number | null>(null);
+  /** Pickup fuel bonus included in the fare. */
+  fuel = signal(0);
 
   private subs = new Subscription();
   private closed = false;
@@ -61,7 +63,8 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
     this.fare.set(this.alert.offeredFare);
     this.alertUntil.set(this.alert.alertExpiresAt);
     this.rejected.set(this.alert.declinedAmount ?? null);
-    this.sound.start();
+    this.sound.start(this.alert.longTrip ? 'long' : 'ride');
+    this.fuel.set(this.alert.fuelBonus ?? 0);
     const id = this.alert.rideId;
 
     this.subs.add(
@@ -77,12 +80,14 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
           this.rejected.set(e.declinedAmount ?? this.sentAmount());
           if (e.offeredFare) this.fare.set(e.offeredFare);
           this.alertUntil.set(e.alertExpiresAt || this.freshUntil());
-          this.sound.start();
+          this.sound.start(this.alert.longTrip ? 'long' : 'ride');
         })
     );
     this.subs.add(
-      this.socket.on<{ rideId: string; offeredFare: number }>('ride_updated').subscribe((e) => {
-        if (e.rideId === id) this.fare.set(e.offeredFare);
+      this.socket.on<{ rideId: string; offeredFare: number; fuelBonus?: number }>('ride_updated').subscribe((e) => {
+        if (e.rideId !== id) return;
+        this.fare.set(e.offeredFare);
+        if (e.fuelBonus) this.fuel.set(e.fuelBonus);
       })
     );
     this.subs.add(
@@ -136,6 +141,23 @@ export class IncomingAlertComponent implements OnInit, OnDestroy {
       this.sentAmount.set(res.bid.amount);
       this.rejected.set(null);
       this.waitingUntil.set(res.bid.expiresAt);
+    } catch (e: any) {
+      await this.ui.error(e);
+      if (e?.code === 'RIDE_TAKEN') this.close({ outcome: 'taken' });
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** 1-tap counter from the driver's own rate card (server computes the amount). */
+  async counterMyRate() {
+    this.busy.set('mine');
+    try {
+      const res = await this.socket.emit<{ bid: { amount: number; expiresAt: string } }>('driver_counter_bid', { rideId: this.alert.rideId, myRate: true });
+      this.sound.stop();
+      this.sentAmount.set(res.bid.amount);
+      this.waitingUntil.set(res.bid.expiresAt);
+      this.rejected.set(null);
     } catch (e: any) {
       await this.ui.error(e);
       if (e?.code === 'RIDE_TAKEN') this.close({ outcome: 'taken' });

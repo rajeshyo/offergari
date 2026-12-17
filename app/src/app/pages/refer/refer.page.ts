@@ -41,6 +41,11 @@ interface Coupon {
   validUntil: string | null;
   unlocked: boolean;
   code: string | null;
+  /** every N rides (5-ride streak) */
+  repeat?: boolean;
+  available?: number;
+  usedCount?: number;
+  lastUsedAt?: string | null;
 }
 
 /** Menu -> Refer & Earn (riders and drivers): my code, rules, progress, friends, rider coupons. */
@@ -137,7 +142,20 @@ interface Coupon {
                   @if (c.details) { <small>{{ c.details }}</small> }
                   @if (c.validUntil) { <small>{{ 'refer.validTill' | t: { date: (c.validUntil | ogDate) } }}</small> }
                 </div>
-                @if (c.unlocked) {
+                @if (c.repeat) {
+                  <div class="rep" [attr.data-test]="'voucher-' + c.partner">
+                    <small>{{ 'streak.every' | t: { n: c.unlockCount } }} • {{ c.progress }}/{{ c.unlockCount }}</small>
+                    @if (usedNow()[c._id]; as at) {
+                      <button class="ccode" (click)="copyCoupon(c.code!)">{{ c.code }}</button>
+                      <small class="used">{{ 'streak.used' | t: { time: at } }}</small>
+                    } @else if ((c.available ?? 0) > 0) {
+                      <small class="ready">{{ 'streak.have' | t: { n: c.available } }}</small>
+                      <button class="ccode" (click)="useVoucher(c)" data-test="voucher-use">{{ 'streak.use' | t }}</button>
+                    } @else {
+                      <small class="lock">🔒 {{ 'refer.unlockRides' | t: { n: c.unlockCount, have: c.progress } }}</small>
+                    }
+                  </div>
+                } @else if (c.unlocked) {
                   <button class="ccode" (click)="copyCoupon(c.code!)">{{ c.code }}</button>
                 } @else {
                   <small class="lock">🔒 {{ (c.unlockType === 'RIDES' ? 'refer.unlockRides' : 'refer.unlockRefs') | t: { n: c.unlockCount, have: c.progress } }}</small>
@@ -181,6 +199,9 @@ interface Coupon {
       .tag.ok { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
       .coupon { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #1f2937; border: 1px dashed #facc15; border-radius: 14px; padding: 12px; }
       .coupon.locked { border-color: #4b5563; opacity: 0.8; }
+      .rep { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+      .rep .ready { color: #86efac; font-weight: 800; }
+      .rep .used { color: #86efac; font-size: 11.5px; }
       .cl { display: grid; gap: 2px; }
       .cl span { color: #e5e7eb; font-size: 13.5px; }
       .cl small { color: #9ca3af; font-size: 12px; }
@@ -230,6 +251,21 @@ export class ReferPage implements OnInit {
   async copy() {
     const code = this.s()?.code;
     if (code && (await copyText(code))) await this.ui.toast(this.i18n.t('refer.copied'), 'success');
+  }
+
+  /** Voucher shown at the shop just now: coupon id -> time used. */
+  readonly usedNow = signal<Record<string, string>>({});
+
+  async useVoucher(c: Coupon) {
+    if (!(await this.ui.confirm(c.partner, this.i18n.t('streak.useQ', { partner: c.partner })))) return;
+    try {
+      const r = await this.api.post<{ code: string; usedAt: string }>(`/api/coupons/${c._id}/use`, {});
+      const at = new Date(r.usedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      this.usedNow.set({ ...this.usedNow(), [c._id]: at });
+      this.coupons.set(this.coupons().map((x) => (x._id === c._id ? { ...x, code: r.code, available: Math.max(0, (x.available ?? 1) - 1) } : x)));
+    } catch (e) {
+      await this.ui.error(e);
+    }
   }
 
   async copyCoupon(code: string) {

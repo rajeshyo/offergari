@@ -46,5 +46,10 @@ const coup = express.Router();
 coup.get('/', requireAuth, requireRole('RIDER'), async (req, res) => {
   res.json({ coupons: await coupons.listForRider(req.user._id) });
 });
+/** POST /api/coupons/:id/use — show a 5-ride-streak voucher at the shop (uses one). */
+coup.post('/:id/use', requireAuth, requireRole('RIDER'), async (req, res) => {
+  if (!require('mongoose').isValidObjectId(req.params.id)) throw new HttpError(404, 'Voucher not found');
+  res.json(await coupons.useVoucher(req.user._id, req.params.id));
+});
 
 module.exports = { push, refs, coup };

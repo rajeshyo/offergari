@@ -39,7 +39,9 @@ export interface User {
   // dual mode: a rider who also drives part-time
   partTime?: boolean;
   helmetPledge?: boolean;
-  heading?: { lat: number; lng: number; name: string; until: string } | null;
+  heading?: { lat: number; lng: number; name: string; until: string; home?: boolean } | null;
+  /** Driver: saved "Going home" place */
+  homePlace?: { lat: number; lng: number; name: string } | null;
 }
 
 export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -169,6 +171,12 @@ export interface Ride {
   searchExpiresAt?: string;
   /** Current search ring (1 / 2 / 3 km) while BIDDING. */
   searchRadiusKm?: number | null;
+  /** Search wave (0.5 / 1.2 / 2.5 / 3 km) and the pickup fuel bonus added to the offer. */
+  wave?: number;
+  fuelBonus?: number;
+  /** The rider's favourite driver is seeing it alone right now. */
+  favoriteFirst?: boolean;
+  favoriteUntil?: string | null;
   acceptedAt?: string;
   startedAt?: string;
   completedAt?: string;
@@ -223,6 +231,14 @@ export interface RideAlert {
   declinedAmount?: number | null;
   /** Re-shown request (missed or declined earlier). */
   again?: boolean;
+  /** Gold "long trip" alert (over 8 km or outstation). */
+  longTrip?: boolean;
+  /** Pickup fuel bonus already in offeredFare. */
+  fuelBonus?: number;
+  /** This rider saved me as their driver (my QR). */
+  favorite?: boolean;
+  /** 1-tap "counter with my rate" amount (null when my rate is not above the offer). */
+  myRateFare?: number | null;
   serviceType?: ServiceType;
   tripType?: TripType;
   outstation?: OutstationInfo | null;
@@ -249,7 +265,6 @@ export interface AppConfig {
   rateCard?: Record<string, { base: number; perKm: number; min: number; capacity?: number }>;
   searchWindowSec: number;
   /** Search widens through these radii, one step every stepSec. */
-  searchRings?: { km: number[]; stepSec: number };
   counterBidSec: number;
   driverAlertSec: number;
 }

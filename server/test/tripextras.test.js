@@ -111,7 +111,7 @@ test('stops, waiting fee, no-show fee, counter bid +50, support', async () => {
   assert.strictEqual(b.ride.viaStops.length, 2);
   assert.strictEqual(b.ride.viaStops[0].name, 'City Centre 2');
   assert.ok(b.ride.distanceKm > plain.body.distanceKm);
-  assert.deepStrictEqual(b.ride.waitRules, { freeMin: 2, perMin: 2, maxMin: 15, noShowFee: 30 });
+  assert.deepStrictEqual(b.ride.waitRules, { freeMin: 5, perMin: 2, maxMin: 15, noShowFee: 30 });
   const al = await alert;
   assert.strictEqual(al.viaStops.length, 2, 'driver sees the stops');
 
@@ -122,7 +122,7 @@ test('stops, waiting fee, no-show fee, counter bid +50, support', async () => {
   assert.ok(c.ok, JSON.stringify(c));
   assert.strictEqual(c.bid.amount, b.ride.offeredFare + 50);
 
-  // --- accept the rider's own price, arrive; waiting 7 min -> 5 paid min = ₹10 added at start
+  // --- accept the rider's own price, arrive; waiting 10 min -> 5 paid min = ₹10 added at start
   const a = await rides.acceptRide(await User.findById(d.body.user._id), { rideId: al.rideId });
   const rideId = al.rideId;
   const driver = await User.findById(d.body.user._id);
@@ -130,7 +130,7 @@ test('stops, waiting fee, no-show fee, counter bid +50, support', async () => {
   // too early for "passenger didn't come"
   let x = await emit(ds, 'cancel_ride', { rideId, noShow: true });
   assert.strictEqual(x.code, 'WAIT_MORE');
-  await Ride.updateOne({ _id: rideId }, { $set: { arrivedAt: new Date(Date.now() - 7 * 60000 - 5000) } });
+  await Ride.updateOne({ _id: rideId }, { $set: { arrivedAt: new Date(Date.now() - 10 * 60000 - 5000) } });
   const pin = (await Ride.findById(rideId).select('+startPin')).startPin;
   const st = await rides.startTrip(driver, { rideId, pin });
   const fareBefore = a.ride?.finalAgreedFare ?? b.ride.offeredFare;
@@ -139,7 +139,7 @@ test('stops, waiting fee, no-show fee, counter bid +50, support', async () => {
   assert.strictEqual(st.ride.finalAgreedFare, fareBefore + 10);
   await rides.completeRide(driver, { rideId });
 
-  // --- waiting capped at 15 min (13 paid min = ₹26), then no-show cancel -> ₹30 to this driver, rider locked
+  // --- waiting capped at 15 min (10 paid min = ₹20), then no-show cancel -> ₹30 to this driver, rider locked
   b = await emit(rs, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'BIKE' });
   assert.ok(b.ok, JSON.stringify(b));
   const id2 = b.ride._id;
