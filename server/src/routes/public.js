@@ -9,13 +9,49 @@ const { requireAuth } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { getSettings } = require('../services/settings');
 const landmarkSearch = require('../services/landmarkSearch');
-const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO, OUTSTATION } = require('../utils/pricing');
+const { estimateAll, RATE_CARD, isNightSurge, BID_FLOOR_RATIO, OUTSTATION, minAllowedOffer } = require('../utils/pricing');
 const outstation = require('../services/outstation');
 const places = require('../services/places');
+const dispatch = require('../services/dispatch');
+const promotions = require('../services/promotions');
 
 const stops = require('../services/stops');
 
 const router = express.Router();
+
+async function decorateEstimates(req, estimates, pickup, drop, via = []) {
+  const rides = estimates.map((estimate) => ({
+    ...estimate,
+    pickupLandmark: pickup,
+    dropLandmark: drop,
+    viaStops: via,
+    tripType: estimate.tripType || 'CITY',
+    isNightSurge: !!estimate.isNightSurge,
+  }));
+  const [driverRates, promo] = await Promise.all([
+    dispatch.estimateDriverRates(rides),
+    promotions.availableForRider(req.user._id, req.user.totalRides || 0, estimates[0]?.distanceKm || 0),
+  ]);
+  return estimates.map((estimate) => {
+    const range = driverRates.find((item) => item.vehicleType === estimate.vehicleType);
+    const recommendedFare = range?.count ? Math.max(estimate.recommendedFare, range.recommended) : estimate.recommendedFare;
+    return {
+      ...estimate,
+      recommendedFare,
+      minOffer: minAllowedOffer(recommendedFare),
+      driverFareRange: range?.count ? { min: range.min, max: range.max, recommended: range.recommended, count: range.count } : null,
+      promo: promo
+        ? {
+            code: promo.code,
+            percent: promo.percent,
+            expiresAt: promo.expiresAt,
+            standardMeterFare: promotions.standardMeterFare(recommendedFare, promo.percent),
+            memberPromoFare: recommendedFare,
+          }
+        : null,
+    };
+  });
+}
 
 /** GET /api/config — values the app needs at runtime. */
 router.get('/config', async (_req, res) => {
@@ -103,6 +139,7 @@ router.get('/fares/estimate', requireAuth, async (req, res) => {
       { pickupId: q.pickupId, pickupPoint: pt(q.pickupLat, q.pickupLng), dropId: q.dropId, dropPoint: pt(q.dropLat, q.dropLng), roundTrip: q.roundTrip, returnAt: q.returnAt },
       startAt
     );
+    const estimates = await decorateEstimates(req, t.estimates, t.pickup, t.drop);
     return res.json({
       trip: 'OUTSTATION',
       distanceKm: t.distanceKm,
@@ -111,7 +148,7 @@ router.get('/fares/estimate', requireAuth, async (req, res) => {
       nights: t.nights,
       nightCharge: OUTSTATION.nightCharge,
       drop: t.drop,
-      estimates: t.estimates,
+      estimates,
     });
   }
   const [pickup, drop] = await Promise.all([
@@ -119,7 +156,7 @@ router.get('/fares/estimate', requireAuth, async (req, res) => {
     stops.resolveStop({ id: q.dropId, point: pt(q.dropLat, q.dropLng) }, 'drop'),
   ]);
   const via = await stops.resolveVia(q.stops, config.maxStops);
-  const estimates = estimateAll(pickup, drop, new Date(), via);
+  const estimates = await decorateEstimates(req, estimateAll(pickup, drop, new Date(), via), pickup, drop, via);
   res.json({ distanceKm: estimates[0].distanceKm, isNightSurge: estimates[0].isNightSurge, estimates });
 });
 

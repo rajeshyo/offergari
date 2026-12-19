@@ -1,4 +1,6 @@
 * text=auto
+*.gradle text eol=lf
+*.gradle.kts text eol=lf
 gradlew text eol=lf
 *.sh text eol=lf
 *.png binary

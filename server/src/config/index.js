@@ -13,17 +13,14 @@ module.exports = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
   corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 
-  dispatchRadiusKm: num(process.env.DISPATCH_RADIUS_KM, 3),
-  // A request searches for up to 5 min in waves (see services/dispatch.js). A wave with no driver is skipped at once.
+  dispatchRadiusKm: num(process.env.DISPATCH_RADIUS_KM, 5),
+  // A request searches for up to 5 min in timed waves (see services/dispatch.js).
   searchWindowSec: num(process.env.SEARCH_TOTAL_SECONDS, 300),
   searchWaves: [
-    { km: 0.5, fromSec: 0 }, // closest drivers first: pickup in 1-2 min
-    { km: 1.2, fromSec: 12, fuelBonus: 10 }, // + Rs 10 pickup fuel bonus added to the rider's offer
-    { km: 2.5, fromSec: 25 },
-    { km: 3, fromSec: 60 },
+    { km: 0.5, fromSec: 0 }, // first 12 seconds
+    { km: 1.2, fromSec: 13, fuelBonus: 10 }, // + Rs 10 pickup fuel bonus
+    { km: 3, nightKm: 5, fromSec: 26 }, // day: 3 km; night: 5 km
   ],
-  // The rider's favourite driver (joined through the driver's QR) sees the request alone first.
-  favoriteFirstSec: num(process.env.FAVORITE_FIRST_SECONDS, 10),
   // A trip this long (or any outstation trip) is a gold "long trip" alert for drivers.
   longTripKm: 8,
   // Public website (driver QR / booking links)

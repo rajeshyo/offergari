@@ -4,7 +4,6 @@ import { AlertSoundService } from '../../../core/alert-sound.service';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Share } from '@capacitor/share';
 import {
   AlertController,
   IonButton,
@@ -25,9 +24,10 @@ import { LocationService } from '../../../core/location.service';
 import { Ride } from '../../../core/models';
 import { SocketService } from '../../../core/socket.service';
 import { UiService } from '../../../core/ui.service';
-import { initials, mapsPinLink, openExternal, telLink, whatsappLink } from '../../../core/util';
+import { initials, openExternal, telLink, whatsappLink } from '../../../core/util';
 import { vehicleMeta } from '../../../core/vehicles';
 import { UpiQrComponent } from '../../../shared/upi-qr.component';
+import { ScratchCardComponent } from '../../../shared/scratch-card.component';
 
 interface DriverLocation {
   rideId: string;
@@ -156,27 +156,18 @@ export class RiderActivePage implements OnInit, OnDestroy {
     if (p) openExternal(whatsappLink(p, this.i18n.t('active.waHello')));
   }
 
-  /** SOS: share trip details + live location with family / friends. */
+  /** Offer direct emergency-call choices. */
   async sos() {
-    const r = this.ride();
-    if (!r) return;
-    const pos = await this.location.current();
-    const d = r.driver;
-    const text = [
-      '🚨 OfferGari SOS – I am on a ride',
-      `Driver: ${d?.name} (${d?.phone})`,
-      `Vehicle: ${this.i18n.vehicle(r.vehicleType)} ${d?.vehicleNumber}`,
-      `From: ${r.pickupLandmark.name}`,
-      `To: ${r.dropLandmark.name}`,
-      pos ? `My live location: ${mapsPinLink(pos.lat, pos.lng)}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-    try {
-      await Share.share({ title: 'OfferGari SOS', text, dialogTitle: 'SOS' });
-    } catch {
-      openExternal(whatsappLink('', text)); // WhatsApp contact picker
-    }
+    const alert = await this.alerts.create({
+      header: this.i18n.t('active.sos'),
+      message: this.i18n.t('active.sos.choose'),
+      buttons: [
+        { text: this.i18n.t('active.sos.ambulance'), handler: () => openExternal(telLink('108')) },
+        { text: this.i18n.t('active.sos.police'), handler: () => openExternal(telLink('100')) },
+        { text: this.i18n.t('common.cancel'), role: 'cancel' },
+      ],
+    });
+    await alert.present();
   }
 
   async complete() {
@@ -220,6 +211,7 @@ export class RiderActivePage implements OnInit, OnDestroy {
   /** Trip done: show driver's UPI QR, then ask for a rating. */
   private async onCompleted(r: Ride) {
     this.finished = true;
+    await this.showScratchCard(r);
     const m = await this.modal.create({
       component: UpiQrComponent,
       componentProps: {
@@ -236,7 +228,22 @@ export class RiderActivePage implements OnInit, OnDestroy {
     await m.present();
     await m.onDidDismiss();
     await this.rate(r);
-    await this.router.navigateByUrl('/rider', { replaceUrl: true });
+    await this.router.navigateByUrl('/rider', { replaceUrl: true, state: { resetBookingLocations: true } });
+  }
+
+  private async showScratchCard(r: Ride) {
+    try {
+      const modal = await this.modal.create({
+        component: ScratchCardComponent,
+        componentProps: { rideId: r._id },
+        backdropDismiss: false,
+        cssClass: 'scratch-card-modal',
+      });
+      await modal.present();
+      await modal.onDidDismiss();
+    } catch (e) {
+      await this.ui.error(e);
+    }
   }
 
   /** 5 stars (each tap updates the driver's rating) + optional feedback for the admin; Skip always works. */

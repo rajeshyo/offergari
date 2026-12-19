@@ -27,6 +27,7 @@ import java.util.Map;
 public class RideAlertMessagingService extends MessagingService {
 
     public static final String CHANNEL_ID = "ride_request_fullscreen";
+    public static final String UPDATE_CHANNEL_ID = "app_updates_channel";
     public static final String TAG = "ride_alert";
 
     @Override
@@ -54,21 +55,33 @@ public class RideAlertMessagingService extends MessagingService {
     static void ensureChannel(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Ride requests", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("New ride and parcel requests: loud ringing, all details, shown on the lock screen");
-        Uri sound = Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.ride_alert);
-        AudioAttributes aa = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build();
-        ch.setSound(sound, aa);
-        ch.enableVibration(true);
-        ch.setVibrationPattern(new long[] { 0, 800, 400, 800, 400, 800 });
-        ch.enableLights(true);
-        ch.setLightColor(Color.YELLOW);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Ride requests", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("New ride and parcel requests: loud ringing, all details, shown on the lock screen");
+            Uri sound = Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.ride_alert);
+            AudioAttributes aa = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            ch.setSound(sound, aa);
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[] { 0, 800, 400, 800, 400, 800 });
+            ch.enableLights(true);
+            ch.setLightColor(Color.YELLOW);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
+        ensureUpdateChannel(ctx);
+    }
+
+    static void ensureUpdateChannel(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(UPDATE_CHANNEL_ID) != null) return;
+        NotificationChannel ch = new NotificationChannel(UPDATE_CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("OfferGari app update notices");
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        ch.setBypassDnd(true);
         nm.createNotificationChannel(ch);
     }
 

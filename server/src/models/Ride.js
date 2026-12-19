@@ -27,6 +27,7 @@ const bidSchema = new mongoose.Schema(
   {
     driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     amount: { type: Number, required: true },
+    reason: { type: String, enum: ['FAR_PICKUP', 'PEAK_TRAFFIC', 'NIGHT_SURGE', 'DRIVER_RATE'], default: 'DRIVER_RATE' },
     distanceToPickupKm: Number,
     status: { type: String, enum: ['PENDING', 'DECLINED', 'ACCEPTED', 'EXPIRED'], default: 'PENDING' },
     expiresAt: Date,
@@ -57,7 +58,7 @@ const rideSchema = new mongoose.Schema(
     // Wave-by-wave search: current wave (index into config.searchWaves) and the pickup fuel bonus added.
     wave: { type: Number, default: 0 },
     fuelBonus: { type: Number, default: 0 },
-    // Rider's favourite driver gets the request alone until this time.
+    // Rider's saved driver, if inside the active wave; never bypasses wave radius or ranking.
     favoriteDriverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     favoriteUntil: { type: Date, default: null },
     pickupLandmark: { type: landmarkSnapshot, required: true },
@@ -72,6 +73,11 @@ const rideSchema = new mongoose.Schema(
     distanceKm: Number,
     recommendedFare: Number,
     offeredFare: Number,
+    standardMeterFare: Number,
+    memberPromoFare: Number,
+    promoCode: { type: String, default: '' },
+    promoPercent: { type: Number, default: null },
+    promoExpiresAt: { type: Date, default: null },
     finalAgreedFare: Number,
     paymentMode: { type: String, enum: ['CASH', 'UPI'], default: 'CASH' },
     // Never sent to drivers: only the rider sees it (see services/rideService).

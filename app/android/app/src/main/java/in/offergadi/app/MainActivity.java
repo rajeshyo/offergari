@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must be registered before the bridge starts.
+        RideAlertMessagingService.ensureChannel(this);
         registerPlugin(UpiPayPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(RideAlertPlugin.class);

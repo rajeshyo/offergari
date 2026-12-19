@@ -189,6 +189,18 @@ export class RiderHomePage {
 
   estimate = computed(() => this.estimates().find((e) => e.vehicleType === this.vehicleType()) ?? null);
   minOffer = computed(() => this.estimate()?.minOffer ?? 0);
+  farePromo = computed(() => {
+    const promo = this.estimate()?.promo;
+    const memberFare = this.offer() || this.estimate()?.recommendedFare || 0;
+    if (!promo || !memberFare) return null;
+    return {
+      code: promo.code,
+      percent: promo.percent,
+      memberFare,
+      standardFare: Math.max(memberFare, Math.ceil(memberFare / (1 - promo.percent / 100) / 5) * 5),
+      expiresAt: promo.expiresAt,
+    };
+  });
   isNight = computed(() => this.estimates()[0]?.isNightSurge ?? false);
   canBook = computed(() => !!this.pickup() && !!this.drop() && !!this.estimate() && !this.penalty() && !this.booking());
   ctaKey = computed(() =>
@@ -356,6 +368,13 @@ export class RiderHomePage {
   }
 
   async ionViewWillEnter() {
+    const navState = window.history.state as Record<string, unknown> | null;
+    if (navState?.['resetBookingLocations']) {
+      const state = { ...navState };
+      delete state['resetBookingLocations'];
+      window.history.replaceState(state, '');
+      this.resetBookingLocations();
+    }
     // Resume a search / trip in progress.
     try {
       const { ride } = await this.api.get<{ ride: Ride | null }>('/api/rides/current');
@@ -376,6 +395,22 @@ export class RiderHomePage {
     void this.loadPopular();
     void this.loadScheduled();
     if (!this.pickup()) void this.detectPickup();
+  }
+
+  private resetBookingLocations() {
+    this.pickup.set(null);
+    this.drop.set(null);
+    this.pickupGpsKm.set(null);
+    this.lastFix.set(null);
+    this.stops.set([]);
+    this.estimates.set([]);
+    this.outInfo.set(null);
+    this.offer.set(0);
+    this.note = '';
+    this.outstation.set(false);
+    this.roundTrip.set(false);
+    this.when.set('NOW');
+    this.scheduleAt = '';
   }
 
   async loadPopular() {

@@ -7,6 +7,7 @@ const { HttpError } = require('../utils/errors');
 const { VEHICLE_TYPES } = require('../utils/pricing');
 const { parseDataUrl } = require('../utils/image');
 const referrals = require('../services/referrals');
+const notify = require('../services/notify');
 
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -166,9 +167,11 @@ router.post('/fcm-token', requireAuth, async (req, res) => {
   if (!token) throw new HttpError(400, 'token required');
   // A device token belongs to one account at a time.
   await User.updateMany({ fcmToken: token, _id: { $ne: req.user._id } }, { $set: { fcmToken: '' } });
+  const current = await User.findById(req.user._id).select('fcmToken');
   const set = { fcmToken: token };
   if (req.body?.lang === 'en' || req.body?.lang === 'bn') set.lang = req.body.lang;
   await User.updateOne({ _id: req.user._id }, { $set: set });
+  await notify.syncAppUpdateToken(current?.fcmToken || '', token);
   res.json({ ok: true });
 });
 

@@ -19,6 +19,7 @@ const { sendPush } = require('./notify');
 const dispatch = require('./dispatch');
 const history = require('./rideHistory');
 const tripLog = require('./tripLog');
+const promotions = require('./promotions');
 
 /** Pick the push text in the user's app language. */
 const say = (user, en, bn) => (user?.lang === 'bn' ? bn : en);
@@ -99,15 +100,20 @@ const baseRide = (ride) => ({
   distanceKm: ride.distanceKm,
   recommendedFare: ride.recommendedFare,
   offeredFare: ride.offeredFare,
+  standardMeterFare: ride.standardMeterFare,
+  memberPromoFare: ride.memberPromoFare,
+  promoCode: ride.promoCode,
+  promoPercent: ride.promoPercent,
+  promoExpiresAt: ride.promoExpiresAt,
   finalAgreedFare: ride.finalAgreedFare,
   paymentMode: ride.paymentMode,
   isNightSurge: ride.isNightSurge,
   searchExpiresAt: ride.searchExpiresAt,
-  searchRadiusKm: ride.status === 'BIDDING' ? (dispatch.inFavoriteWindow(ride) ? null : dispatch.searchRadiusKm(ride)) : null,
+  searchRadiusKm: ride.status === 'BIDDING' ? dispatch.searchRadiusKm(ride) : null,
   wave: ride.wave || 0,
   fuelBonus: ride.fuelBonus || 0,
-  favoriteFirst: ride.status === 'BIDDING' && dispatch.inFavoriteWindow(ride),
-  favoriteUntil: ride.favoriteUntil || null,
+  favoriteFirst: false,
+  favoriteUntil: null,
   acceptedAt: ride.acceptedAt,
   arrivedAt: ride.arrivedAt,
   startedAt: ride.startedAt,
@@ -272,6 +278,21 @@ async function createRide(rider, input) {
     fare = null;
   }
   if (!fare) throw new HttpError(400, 'Choose a vehicle type', 'BAD_VEHICLE');
+  const market = await dispatch.marketRateSummary({
+    vehicleType,
+    serviceType,
+    tripType: trip ? 'OUTSTATION' : 'CITY',
+    pickupLandmark: pickup,
+    dropLandmark: drop,
+    viaStops: via,
+    distanceKm,
+    isNightSurge: fare.isNightSurge,
+    declinedByDriverIds: [],
+  });
+  if (market) {
+    fare.recommendedFare = Math.max(fare.recommendedFare, market.recommended);
+    fare.minOffer = minAllowedOffer(fare.recommendedFare);
+  }
   const offer = Math.round(Number(offeredFare ?? fare.recommendedFare));
   if (!Number.isFinite(offer)) throw new HttpError(400, 'Invalid fare');
   if (offer < fare.minOffer) {
@@ -301,23 +322,22 @@ async function createRide(rider, input) {
     searchExpiresAt: scheduledAt ? undefined : new Date(now.getTime() + config.searchWindowSec * 1000),
   });
 
+  await promotions.attachToRide(rider._id, rider.totalRides || 0, ride);
   if (scheduledAt) return { ride: await riderView(ride), driversAlerted: 0, scheduled: true };
-  await giveFavoriteFirstLook(ride, rider);
+  await markFavoriteDriver(ride, rider);
   const driversAlerted = await dispatch.dispatchRide(ride, rider);
   return { ride: await riderView(ride), driversAlerted };
 }
 
 /**
- * Rider's favourite driver (joined / scanned the driver's QR) gets the request alone for a few seconds,
- * only when that driver can take it right now (online, free, within the full search radius).
+ * Mark a saved driver on the request without bypassing the active dispatch wave or ranking.
  */
-async function giveFavoriteFirstLook(ride, rider) {
-  if (!rider?.favoriteDriverId || !config.favoriteFirstSec) return;
-  const all = await dispatch.findEligibleDrivers(ride, { radiusKm: config.dispatchRadiusKm });
+async function markFavoriteDriver(ride, rider) {
+  if (!rider?.favoriteDriverId) return;
+  const all = await dispatch.findEligibleDrivers(ride);
   if (!all.some((e) => e.driver._id.equals(rider.favoriteDriverId))) return;
   ride.favoriteDriverId = rider.favoriteDriverId;
-  ride.favoriteUntil = new Date(Date.now() + config.favoriteFirstSec * 1000);
-  await Ride.updateOne({ _id: ride._id }, { $set: { favoriteDriverId: ride.favoriteDriverId, favoriteUntil: ride.favoriteUntil } });
+  await Ride.updateOne({ _id: ride._id }, { $set: { favoriteDriverId: ride.favoriteDriverId } });
 }
 
 /** Rider raises the offer (+₹10 boost) and re-alerts drivers. The 5-minute search limit stays. */
@@ -332,6 +352,14 @@ async function boostRide(rider, { rideId, amount = 10 }) {
     { new: true }
   );
   if (!ride) throw new HttpError(409, 'This ride is no longer searching');
+  if (ride.promoPercent) {
+    ride.memberPromoFare = ride.offeredFare;
+    ride.standardMeterFare = promotions.standardMeterFare(ride.offeredFare, ride.promoPercent);
+    await Ride.updateOne(
+      { _id: ride._id, offeredFare: ride.offeredFare },
+      { $set: { memberPromoFare: ride.memberPromoFare, standardMeterFare: ride.standardMeterFare } }
+    );
+  }
 
   // Tell already-alerted drivers the new price, then alert any newly eligible drivers.
   for (const id of ride.notifiedDriverIds) {
@@ -372,13 +400,20 @@ async function counterBid(driver, { rideId, increment, myRate = false }) {
     driver.currentLat != null
       ? round(haversineKm(driver.currentLat, driver.currentLng, ride.pickupLandmark.lat, ride.pickupLandmark.lng), 1)
       : null;
+  const reason = distanceToPickupKm !== null && distanceToPickupKm >= 0.5
+    ? 'FAR_PICKUP'
+    : myRate && driver.myRate?.mode === 'PEAK'
+      ? 'PEAK_TRAFFIC'
+      : ride.isNightSurge
+        ? 'NIGHT_SURGE'
+        : 'DRIVER_RATE';
   const expiresAt = new Date(Date.now() + config.counterBidSec * 1000);
 
   // Replace any previous bid from this driver.
   await Ride.updateOne({ _id: ride._id, status: 'BIDDING' }, { $pull: { bids: { driverId: driver._id } } });
   const updated = await Ride.findOneAndUpdate(
     { _id: ride._id, status: 'BIDDING' },
-    { $push: { bids: { driverId: driver._id, amount, distanceToPickupKm, expiresAt, status: 'PENDING' } } },
+    { $push: { bids: { driverId: driver._id, amount, distanceToPickupKm, reason, expiresAt, status: 'PENDING' } } },
     { new: true }
   );
   if (!updated) throw new HttpError(409, 'Ride already taken', 'RIDE_TAKEN');
@@ -389,6 +424,7 @@ async function counterBid(driver, { rideId, increment, myRate = false }) {
     driver: driverCard(driver, ride),
     amount,
     distanceToPickupKm,
+    reason,
     expiresAt: expiresAt.toISOString(),
   };
   emitToUser(ride.riderId, 'rider_receive_counter', bid);
@@ -451,6 +487,12 @@ async function acceptRide(actor, { rideId, driverId }) {
         status: 'ACCEPTED',
         driverId: driver._id,
         finalAgreedFare: fare,
+        ...(ride.promoPercent
+          ? {
+              memberPromoFare: fare,
+              standardMeterFare: promotions.standardMeterFare(fare, ride.promoPercent),
+            }
+          : {}),
         startPin: randomPin(),
         acceptedAt: now,
         'bids.$[mine].status': 'ACCEPTED',
@@ -600,6 +642,11 @@ async function completeRide(actor, { rideId }) {
   );
   if (!ride) throw new HttpError(409, 'Only a trip in progress can be completed');
   await User.updateMany({ _id: { $in: [ride.riderId, ride.driverId] } }, { $inc: { totalRides: 1 } });
+  try {
+    await promotions.issueScratchCard(ride);
+  } catch (err) {
+    console.error('[promotions] scratch card creation failed:', err?.message);
+  }
   await broadcastStatus(ride);
   await tripLog.record(ride);
   // Referral rewards (driver: approved + 3 trips; rider: first trip) and ride-count coupons.

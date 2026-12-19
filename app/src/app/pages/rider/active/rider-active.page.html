@@ -67,6 +67,11 @@
           <div class="fare">
             <small>🔒 {{ 'active.locked' | t }}</small>
             <b>₹{{ r.finalAgreedFare }}</b>
+            @if (r.promoPercent && r.standardMeterFare && r.memberPromoFare) {
+              <small>{{ 'fare.standardMeter' | t }} <s>₹{{ r.standardMeterFare }}</s></small>
+              <small>{{ 'fare.memberPromo' | t }} • {{ r.promoCode }} ₹{{ r.memberPromoFare }}</small>
+              <small>{{ 'fare.driverKeeps' | t }}</small>
+            }
             @if (r.waitingFee) { <small class="wait-incl">{{ 'wait.included' | t: { fee: r.waitingFee, min: r.waitingMinutes } }}</small> }
             <small>{{ (r.paymentMode === 'UPI' ? 'common.upi' : 'common.cash') | t }}</small>
           </div>

@@ -8,6 +8,8 @@ const { User } = require('../models');
 const webPush = require('./webPush');
 
 const ALERT_CHANNEL = 'ride_alerts_channel';
+const APP_UPDATE_CHANNEL = 'app_updates_channel';
+const APP_UPDATE_TOPIC = 'app_updates';
 const ALERT_SOUND = 'ride_alert'; // android/app/src/main/res/raw/ride_alert.wav
 
 /** FCM data values must be strings. */
@@ -36,7 +38,14 @@ function webPayload(user, { title, body, data = {}, ttlSec = 60, tag, dataOnly }
 
 async function sendFcm(user, { title, body, data, urgent = false, ttlSec = 60, dataOnly = false, tag }) {
   const messaging = getMessaging();
-  if (!messaging || !user?.fcmToken) return false;
+  if (!messaging) {
+    console.warn('[fcm] unavailable; configure Firebase Admin credentials');
+    return false;
+  }
+  if (!user?.fcmToken) {
+    console.warn('[fcm] skipped push for a user without a registered token');
+    return false;
+  }
   try {
     if (dataOnly) {
       // The app draws this one itself (full-screen ringing ride request), even when it is closed.
@@ -51,7 +60,7 @@ async function sendFcm(user, { title, body, data, urgent = false, ttlSec = 60, d
         priority: 'high',
         ttl: ttlSec * 1000,
         notification: {
-          channelId: ALERT_CHANNEL,
+          channelId: data?.type === 'APP_UPDATE' ? APP_UPDATE_CHANNEL : ALERT_CHANNEL,
           sound: urgent ? ALERT_SOUND : 'default',
           priority: urgent ? 'max' : 'high',
           visibility: 'public',
@@ -68,6 +77,71 @@ async function sendFcm(user, { title, body, data, urgent = false, ttlSec = 60, d
     } else {
       console.warn('[fcm] send failed:', code || err.message);
     }
+    return false;
+  }
+}
+
+async function subscribeAppUpdateTokens(tokens) {
+  const messaging = getMessaging();
+  if (!messaging) {
+    console.warn('[fcm] app-update topic unavailable; configure Firebase Admin credentials');
+    return false;
+  }
+  const unique = [...new Set((tokens || []).filter(Boolean))];
+  let success = true;
+  for (let i = 0; i < unique.length; i += 1000) {
+    try {
+      const result = await messaging.subscribeToTopic(unique.slice(i, i + 1000), APP_UPDATE_TOPIC);
+      if (result.failureCount) {
+        success = false;
+        console.warn(`[fcm] app-update topic subscription failed for ${result.failureCount} token(s)`);
+      }
+    } catch (err) {
+      success = false;
+      console.warn('[fcm] app-update topic subscription failed:', err?.errorInfo?.code || err.message);
+    }
+  }
+  return success;
+}
+
+async function syncAppUpdateToken(previousToken, token) {
+  const messaging = getMessaging();
+  if (!messaging) {
+    console.warn('[fcm] token saved but app-update topic subscription is unavailable');
+    return false;
+  }
+  if (previousToken && previousToken !== token) {
+    try {
+      await messaging.unsubscribeFromTopic(previousToken, APP_UPDATE_TOPIC);
+    } catch (err) {
+      console.warn('[fcm] old app-update token unsubscribe failed:', err?.errorInfo?.code || err.message);
+    }
+  }
+  return subscribeAppUpdateTokens([token]);
+}
+
+async function sendAppUpdateTopic({ title, body, data, tag }) {
+  const messaging = getMessaging();
+  if (!messaging) return false;
+  try {
+    await messaging.send({
+      topic: APP_UPDATE_TOPIC,
+      notification: { title, body },
+      data: stringify(data),
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: APP_UPDATE_CHANNEL,
+          sound: 'default',
+          priority: 'high',
+          visibility: 'public',
+          ...(tag ? { tag } : {}),
+        },
+      },
+    });
+    return true;
+  } catch (err) {
+    console.warn('[fcm] app-update topic send failed:', err?.errorInfo?.code || err.message);
     return false;
   }
 }
@@ -91,4 +165,13 @@ async function notifyUser(user, m) {
   }
 }
 
-module.exports = { sendPush, notifyUser, ALERT_CHANNEL, ALERT_SOUND };
+module.exports = {
+  sendPush,
+  notifyUser,
+  subscribeAppUpdateTokens,
+  syncAppUpdateToken,
+  sendAppUpdateTopic,
+  ALERT_CHANNEL,
+  APP_UPDATE_CHANNEL,
+  ALERT_SOUND,
+};

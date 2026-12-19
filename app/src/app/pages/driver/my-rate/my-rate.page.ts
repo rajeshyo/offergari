@@ -88,6 +88,9 @@ export interface MyRate {
             </div>
           }
 
+          <button class="reset" (click)="reset()" [disabled]="busy()" data-test="rate-reset">
+            {{ 'rate.reset' | t }}
+          </button>
           <button class="go" (click)="save()" [disabled]="busy()" data-test="rate-save">
             @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { {{ 'rate.save' | t }} }
           </button>
@@ -114,8 +117,9 @@ export interface MyRate {
       ion-range { --bar-background-active: #facc15; --knob-background: #facc15; padding: 0 4px; }
       .lim { color: #6b7280; font-size: 11.5px; margin-top: -6px; }
       .ex { color: #a7f3d0; font-weight: 700; font-size: 13px; }
+      .reset { background: transparent; color: #facc15; border: 1px solid #facc15; border-radius: 14px; padding: 12px; font-weight: 800; }
       .go { background: #facc15; color: #111827; border: 0; border-radius: 14px; padding: 14px; font-weight: 900; font-size: 16px; }
-      .go:disabled { opacity: 0.6; }
+      .go:disabled, .reset:disabled { opacity: 0.6; }
     `,
   ],
 })
@@ -177,6 +181,19 @@ export class MyRatePage implements OnInit {
       const { rate } = await this.api.put<{ rate: MyRate }>('/api/drivers/my-rate', body);
       this.apply(rate);
       await this.ui.toast(this.i18n.t('rate.saved'), 'success');
+    } catch (e) {
+      await this.ui.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async reset() {
+    this.busy.set(true);
+    try {
+      const { rate } = await this.api.put<{ rate: MyRate }>('/api/drivers/my-rate/reset');
+      this.apply(rate);
+      await this.ui.toast(this.i18n.t('rate.resetDone'), 'success');
     } catch (e) {
       await this.ui.error(e);
     } finally {

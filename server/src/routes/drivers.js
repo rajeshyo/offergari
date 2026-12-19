@@ -171,11 +171,16 @@ router.put('/my-rate', async (req, res) => {
   res.json({ rate: await require('../services/driverRates').update(req.user, req.body || {}) });
 });
 
+/** PUT /api/drivers/my-rate/reset — restore the current company-recommended rates. */
+router.put('/my-rate/reset', async (req, res) => {
+  res.json({ rate: await require('../services/driverRates').reset(req.user) });
+});
+
 /** GET /api/drivers/my-qr — my code + booking link for passengers (QR on the phone). */
 router.get('/my-qr', async (req, res) => {
   const code = await require('../services/referrals').ensureCode(req.user);
   const regulars = await User.countDocuments({ favoriteDriverId: req.user._id });
-  res.json({ code, link: `${config.publicUrl}/d/${code}`, regulars, firstSec: config.favoriteFirstSec });
+  res.json({ code, link: `${config.publicUrl}/d/${code}`, regulars });
 });
 
 /** PUT /api/drivers/home { lat, lng, name } — save my home place for "Going home". */

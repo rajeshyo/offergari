@@ -6,9 +6,11 @@ import { Subject } from 'rxjs';
 import { ApiService } from './api.service';
 import { SessionStore } from './session.store';
 import { I18nService } from './i18n.service';
+import { AppUpdateService } from './app-update.service';
 import { PUSH_ENABLED } from '../../environments/firebase-flag';
 
 export const RIDE_ALERT_CHANNEL = 'ride_alerts_channel';
+export const APP_UPDATE_CHANNEL = 'app_updates_channel';
 
 /**
  * FCM via @capacitor/push-notifications.
@@ -23,6 +25,7 @@ export class PushService {
   private router = inject(Router);
   private zone = inject(NgZone);
   private i18n = inject(I18nService);
+  private appUpdates = inject(AppUpdateService);
 
   constructor() {
     // Push texts are written in the user's app language: tell the server when it changes.
@@ -63,6 +66,15 @@ export class PushService {
       lights: true,
       lightColor: '#FACC15',
     }).catch((e) => console.warn('[push] channel', e));
+    await PushNotifications.createChannel({
+      id: APP_UPDATE_CHANNEL,
+      name: 'App updates',
+      description: 'OfferGari app update notices',
+      importance: 4,
+      visibility: 1,
+      vibration: false,
+      lights: false,
+    }).catch((e) => console.warn('[push] update channel', e));
 
     await PushNotifications.addListener('registration', ({ value }) => {
       this.fcmToken = value;
@@ -74,6 +86,7 @@ export class PushService {
     await PushNotifications.addListener('pushNotificationReceived', (n) =>
       this.zone.run(() => {
         if (n.data?.type === 'RIDE_ALERT') this.rideAlert$.next(n.data?.rideId);
+        if (n.data?.type === 'APP_UPDATE') void this.appUpdates.check();
       })
     );
 

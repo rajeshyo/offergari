@@ -115,6 +115,14 @@ export interface FareEstimate {
   /** outstation only */
   perKm?: number;
   nights?: number;
+  driverFareRange?: { min: number; max: number; recommended: number; count: number } | null;
+  promo?: {
+    code: string;
+    percent: number;
+    expiresAt: string | null;
+    standardMeterFare: number;
+    memberPromoFare: number;
+  } | null;
 }
 
 export interface DriverCard {
@@ -165,6 +173,11 @@ export interface Ride {
   distanceKm: number;
   recommendedFare: number;
   offeredFare: number;
+  standardMeterFare?: number;
+  memberPromoFare?: number;
+  promoCode?: string;
+  promoPercent?: number | null;
+  promoExpiresAt?: string | null;
   finalAgreedFare?: number;
   paymentMode: PaymentMode;
   isNightSurge: boolean;
@@ -203,6 +216,7 @@ export interface CounterBid {
   driver: DriverCard;
   amount: number;
   distanceToPickupKm: number | null;
+  reason: 'FAR_PICKUP' | 'PEAK_TRAFFIC' | 'NIGHT_SURGE' | 'DRIVER_RATE';
   expiresAt: string;
 }
 

@@ -83,6 +83,7 @@
             <div class="price">₹{{ b.amount }}</div>
           </div>
           <og-countdown-bar [until]="b.expiresAt" [total]="config.config().counterBidSec"></og-countdown-bar>
+          <div class="reason-badge">{{ ('bidding.reason.' + b.reason) | t: { km: b.distanceToPickupKm } }}</div>
           <div class="actions">
             <ion-button fill="outline" color="light" (click)="decline(b)">{{ 'bidding.decline' | t }}</ion-button>
             <ion-button color="success" (click)="accept(b)" [disabled]="!!busy()">

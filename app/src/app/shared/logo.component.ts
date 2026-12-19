@@ -53,6 +53,9 @@ import { TranslatePipe } from '../core/i18n.service';
           @if (tagline()) {
             <div class="tag">{{ 'logo.tagline' | t }}</div>
           }
+          @if (notice()) {
+            <div class="notice">{{ 'logo.playStoreSoon' | t }}</div>
+          }
         </div>
       }
     </div>
@@ -74,6 +77,7 @@ import { TranslatePipe } from '../core/i18n.service';
       .tag { margin-top: calc(var(--size) * 0.08); font-size: calc(var(--size) * 0.15); letter-spacing: 0.16em;
         color: #0b1b3f; font-weight: 800; white-space: nowrap; }
       .dark .tag { color: #9ca3af; }
+      .notice { margin-top: 3px; font-size: 10px; line-height: 1; color: #facc15; font-weight: 700; white-space: nowrap; }
 
       .anim .wheel { transform-origin: 50px 50px; animation: steer 4.5s ease-in-out 2; }
       .anim .mark { animation: bob 3s ease-in-out 2; }
@@ -90,6 +94,7 @@ export class LogoComponent {
   size = input(40);
   showText = input(true);
   tagline = input(false);
+  notice = input(false);
   stacked = input(false);
   onDark = input(true);
   animate = input(false);

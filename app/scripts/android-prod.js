@@ -1,40 +1,53 @@
 /**
- * Builds the APK that talks to the live API (https://offergari.onrender.com, see environment.prod.ts).
- * Works on any network (mobile data / any Wi-Fi). HTTPS only — no cleartext.
- * Every run bumps versionCode in android/app/build.gradle (versionName 1.0.<code>) so the in-app
- * updater sees a newer build. Output: ../OfferGari-v1.0.<code>.apk (upload this in Admin -> Android App)
- * and a copy at ../OfferGari.apk.
- *
- * Signed with this PC's debug key (~/.android/debug.keystore), the key every installed OfferGari
- * has, so updates install over it. Keep building on this PC (back up that file).
- * android/offergari-release.jks is kept for a future Play Store release.
+ * Builds a production web bundle and a release-signed APK with the configured release keystore.
+ * The APK is written to android/app/build/outputs/apk/release/app-release.apk.
  */
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
+const androidDir = path.join(root, 'android');
 const env = { ...process.env };
-delete env.OG_LAN; // make sure the https-only Capacitor config is used
-const run = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: 'inherit', env });
+delete env.OG_LAN;
 
-// --- bump the version ---
-const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
-let gradle = fs.readFileSync(gradleFile, 'utf8');
-const code = Number(gradle.match(/versionCode\s+(\d+)/)[1]) + 1;
-const name = `1.0.${code}`;
-gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${code}`).replace(/versionName\s+"[^"]*"/, `versionName "${name}"`);
-fs.writeFileSync(gradleFile, gradle);
-console.log(`Building OfferGari v${name} (versionCode ${code})`);
+function properties(file) {
+  const values = {};
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^\s*([^#!][^=]*)=(.*)$/);
+    if (match) values[match[1].trim()] = match[2].trim();
+  }
+  return values;
+}
 
+const propsFile = path.join(androidDir, 'keystore.properties');
+if (!fs.existsSync(propsFile)) {
+  throw new Error('Release signing is not configured. Create android/keystore.properties first.');
+}
+const signing = properties(propsFile);
+for (const key of ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']) {
+  if (!signing[key]) throw new Error(`Release signing is missing ${key} in android/keystore.properties.`);
+}
+const keyPath = path.resolve(androidDir, signing.storeFile.replace(/^\.\.[\\/]/, ''));
+if (!fs.existsSync(keyPath)) throw new Error('The configured release keystore file was not found.');
+if (!fs.existsSync(path.join(androidDir, 'app', 'google-services.json'))) {
+  throw new Error('Firebase Android configuration is missing; refusing to build an APK with push disabled.');
+}
+
+const gradleFile = path.join(androidDir, 'app', 'build.gradle');
+const gradle = fs.readFileSync(gradleFile, 'utf8');
+const versionCode = gradle.match(/versionCode\s+(\d+)/)?.[1];
+const versionName = gradle.match(/versionName\s+"([^"]+)"/)?.[1];
+if (!versionCode || !versionName) throw new Error('Set versionCode and versionName in android/app/build.gradle.');
+console.log(`Building release APK ${versionName} (versionCode ${versionCode}).`);
+
+const run = (command, cwd = root) => execSync(command, { cwd, stdio: 'inherit', env });
 run('node scripts/firebase-flag.js');
 run('npx ng build --configuration production');
 run('npx cap sync android');
-const androidDir = path.join(root, 'android');
-const gradlew = path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-run(`"${gradlew}" assembleDebug`, androidDir);
-const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
-const out = path.join(root, '..', `OfferGari-v${name}.apk`);
-fs.copyFileSync(apk, out);
-fs.copyFileSync(apk, path.join(root, '..', 'OfferGari.apk'));
-console.log(`\nAPK ready: ${out}\nUpload it in Admin -> Android App (version ${name}, code ${code}).`);
+run(process.platform === 'win32' ? 'gradlew.bat assembleRelease' : './gradlew assembleRelease', androidDir);
+
+const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+if (!fs.existsSync(apk) || fs.statSync(apk).size < 1000) throw new Error('Gradle did not produce the release APK.');
+console.log(`\nRelease APK ready: ${apk}`);
+console.log('Keep the release keystore and keystore.properties backed up securely; never commit them.');

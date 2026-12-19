@@ -11,6 +11,8 @@ const rides = require('../services/rideService');
 const dispatch = require('../services/dispatch');
 const history = require('../services/rideHistory');
 const feedback = require('../services/feedback');
+const promotions = require('../services/promotions');
+const mongoose = require('mongoose');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -33,6 +35,7 @@ router.get('/current', async (req, res) => {
         rideId: ride._id.toString(),
         driverId: b.driverId.toString(),
         amount: b.amount,
+        reason: b.reason,
         distanceToPickupKm: b.distanceToPickupKm,
         expiresAt: b.expiresAt,
         driver: d && {
@@ -68,6 +71,27 @@ router.get('/open-requests', requireRole('DRIVER'), async (req, res) => {
     await Ride.updateOne({ _id: ride._id }, { $addToSet: { notifiedDriverIds: req.user._id } });
   }
   res.json({ items: open.map((o) => dispatch.alertPayload(o.ride, o.rider, o.distanceToPickupKm)) });
+});
+
+router.get('/:id/scratch-card', requireRole('RIDER'), async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Ride not found');
+  const ride = await Ride.findOne({ _id: req.params.id, riderId: req.user._id, status: 'COMPLETED' });
+  if (!ride) throw new HttpError(404, 'Completed ride not found');
+  const card = (await promotions.scratchForRide(req.user._id, ride._id)) || (await promotions.issueScratchCard(ride));
+  res.json({ scratchCard: promotions.publicScratchCard(card) });
+});
+
+router.post('/:id/scratch-card/reveal', requireRole('RIDER'), async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Ride not found');
+  const ride = await Ride.findOne({ _id: req.params.id, riderId: req.user._id, status: 'COMPLETED' });
+  if (!ride) throw new HttpError(404, 'Completed ride not found');
+  let card = await promotions.scratchForRide(req.user._id, ride._id);
+  if (!card) card = await promotions.issueScratchCard(ride);
+  const result = await promotions.revealScratchCard(req.user._id, ride._id);
+  if (!result) throw new HttpError(404, 'Scratch card not found');
+  if (result.expired) throw new HttpError(410, 'This scratch card has expired', 'PROMO_EXPIRED');
+  if (result.used) throw new HttpError(409, 'This scratch card was already used', 'PROMO_USED');
+  res.json({ scratchCard: promotions.publicScratchCard(result) });
 });
 
 /** GET /api/rides/:id */

@@ -78,11 +78,11 @@ const once = (s, ev, ms = 3000) =>
 const sinceSec = (Ride, id, sec) =>
   Ride.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(id)) }, { $set: { createdAt: new Date(Date.now() - sec * 1000) } });
 
-test('waves 0.5 -> 1.2 (+Rs 10 fuel bonus) -> 2.5 -> 3 km, empty waves skipped, declined price goes back to the driver', async () => {
+test('waves 0.5 -> 1.2 (+Rs 10 fuel bonus) -> 3 km on schedule; declined price goes back to the driver', async () => {
   const { Landmark, Ride, User } = Models;
   const rides = require('../src/services/rideService');
   const config = require('../src/config');
-  assert.deepStrictEqual(config.searchWaves.map((w) => w.km), [0.5, 1.2, 2.5, 3]);
+  assert.deepStrictEqual(config.searchWaves.map((w) => w.km), [0.5, 1.2, 3]);
   assert.strictEqual(config.counterBidSec, 60);
   assert.strictEqual(config.waitFreeMinutes, 5);
 
@@ -132,11 +132,11 @@ test('waves 0.5 -> 1.2 (+Rs 10 fuel bonus) -> 2.5 -> 3 km, empty waves skipped, 
   await rides.redispatchOpenSearches();
   await wait(250);
   assert.strictEqual(far.got.length, 1, 'wave 3 reaches 2.2 km');
-  assert.strictEqual(edge.got.length, 0);
+  assert.strictEqual(edge.got.length, 1, 'wave 3 reaches 2.8 km');
   await sinceSec(Ride, b.ride._id, 61);
   await rides.redispatchOpenSearches();
   await wait(250);
-  assert.strictEqual(edge.got.length, 1, 'last wave reaches 2.8 km');
+  assert.strictEqual(edge.got.length, 1, 'there is no additional 2.5 km wave');
   assert.strictEqual((await Ride.findById(b.ride._id)).offeredFare, offer0 + 10, 'bonus added only once');
 
   // declined counter goes back to the same driver
@@ -149,14 +149,19 @@ test('waves 0.5 -> 1.2 (+Rs 10 fuel bonus) -> 2.5 -> 3 km, empty waves skipped, 
   assert.strictEqual(near.got.at(-1).declinedAmount, offer0 + 40);
   await emit(rs, 'cancel_ride', { rideId: b.ride._id });
 
-  // Empty waves are skipped at once: the only cab is 2.2 km away -> alerted straight away, bonus added.
+  // Empty waves preserve their scheduled delays: the only cab is 2.2 km away.
   const cab = await mk('CAB', 2.2, 5);
   const r2 = await register('RIDER');
   const rs2 = await sock(r2.body.token);
   const b2 = await emit(rs2, 'rider_create_bid', { pickupLandmarkId: axis._id, dropLandmarkId: eco._id, vehicleType: 'CAB' });
   assert.ok(b2.ok, JSON.stringify(b2));
   await wait(250);
-  assert.strictEqual(cab.got.length, 1, 'no waiting for empty waves');
+  assert.strictEqual(cab.got.length, 0, 'an empty wave does not skip its scheduled delay');
+  assert.strictEqual((await Ride.findById(b2.ride._id)).wave, 0);
+  await sinceSec(Ride, b2.ride._id, 26);
+  await rides.redispatchOpenSearches();
+  await wait(250);
+  assert.strictEqual(cab.got.length, 1, 'wave 3 reaches 2.2 km after 26 seconds');
   assert.strictEqual(cab.got[0].fuelBonus, 10);
   assert.strictEqual((await Ride.findById(b2.ride._id)).wave, 2);
   await emit(rs2, 'cancel_ride', { rideId: b2.ride._id });
@@ -175,7 +180,7 @@ test('waves 0.5 -> 1.2 (+Rs 10 fuel bonus) -> 2.5 -> 3 km, empty waves skipped, 
   rs2.close();
 });
 
-test('driver QR -> favourite driver first for 10 s; my rate card + 1-tap counter; going home; long trip', async () => {
+test('saved driver stays within wave rules; my rate card + 1-tap counter; going home; long trip', async () => {
   const { Landmark, Ride, User } = Models;
   const rides = require('../src/services/rideService');
   const admin = await adminToken();
@@ -192,8 +197,8 @@ test('driver QR -> favourite driver first for 10 s; my rate card + 1-tap counter
     s.on('incoming_ride_alert', (x) => got.push(x));
     return { s, id: d.body.user._id, tok: d.body.token, got };
   };
-  const fav = await mk(1.0, 1); // 1 km away: would only get it in wave 2
-  const other = await mk(0.2, 2); // closest
+  const fav = await mk(0.2, 1);
+  const other = await mk(1.0, 2); // outside wave 1
 
   // driver's QR + link
   const qr = await api('GET', '/api/drivers/my-qr', null, fav.tok);
@@ -213,26 +218,40 @@ test('driver QR -> favourite driver first for 10 s; my rate card + 1-tap counter
   assert.ok(rate.saver.base <= rate.limits.city.preset.base && rate.peak.base >= rate.limits.city.preset.base);
   const bad = await api('PUT', '/api/drivers/my-rate', { peak: { perKm: 999 } }, fav.tok);
   assert.strictEqual(bad.status, 400);
+  const customized = await api(
+    'PUT',
+    '/api/drivers/my-rate',
+    { saver: { base: rate.limits.city.maxBase, perKm: rate.limits.city.maxPerKm }, peak: { base: rate.limits.city.maxBase, perKm: rate.limits.city.maxPerKm } },
+    fav.tok
+  );
+  assert.strictEqual(customized.status, 200, JSON.stringify(customized.body));
+  const reset = await api('PUT', '/api/drivers/my-rate/reset', {}, fav.tok);
+  assert.strictEqual(reset.status, 200, JSON.stringify(reset.body));
+  assert.deepStrictEqual(reset.body.rate.saver, reset.body.rate.limits.city.preset);
+  assert.deepStrictEqual(reset.body.rate.peak, reset.body.rate.limits.city.preset);
+  rate = (await api('GET', '/api/drivers/my-rate', null, fav.tok)).body.rate;
+  assert.deepStrictEqual(rate.saver, rate.limits.city.preset, 'reset persists after reloading the rate card');
+  assert.deepStrictEqual(rate.peak, rate.limits.city.preset, 'reset persists after reloading the rate card');
   rate = (await api('PUT', '/api/drivers/my-rate', { mode: 'PEAK', peak: { base: rate.limits.city.maxBase, perKm: rate.limits.city.maxPerKm } }, fav.tok)).body.rate;
   assert.strictEqual(rate.mode, 'PEAK');
   assert.strictEqual(rate.outPerKm, null, 'no outstation for e-bikes');
 
-  // rider books: only the favourite sees it first, even though another driver is closer
+  // The saved driver is alerted only because it is inside wave 1; its status never bypasses the radius.
   const rs = await sock(r.body.token);
   const bk = await emit(rs, 'rider_create_bid', { pickupLandmarkId: a._id, dropLandmarkId: bLm._id, vehicleType: 'E_BIKE' });
   assert.ok(bk.ok, JSON.stringify(bk));
-  assert.strictEqual(bk.ride.favoriteFirst, true);
+  assert.strictEqual(bk.ride.favoriteFirst, false);
   await wait(250);
   assert.strictEqual(fav.got.length, 1);
   assert.strictEqual(fav.got[0].favorite, true);
-  assert.strictEqual(other.got.length, 0, 'closest driver waits for the favourite window');
+  assert.strictEqual(other.got.length, 0, 'the 1 km driver waits for wave 2');
   assert.ok(fav.got[0].myRateFare > bk.ride.offeredFare, 'peak rate is above the offer');
   // 1-tap counter with my rate
   const c = await emit(fav.s, 'driver_counter_bid', { rideId: bk.ride._id, myRate: true });
   assert.ok(c.ok, JSON.stringify(c));
   assert.strictEqual(c.bid.amount, fav.got[0].myRateFare);
-  // favourite window over -> normal waves (closest first)
-  await Ride.updateOne({ _id: bk.ride._id }, { $set: { favoriteUntil: new Date(Date.now() - 1000) } });
+  // Wave 2 reaches the other driver after the scheduled delay.
+  await sinceSec(Ride, bk.ride._id, 13);
   await rides.redispatchOpenSearches();
   await wait(250);
   assert.strictEqual(other.got.length, 1);

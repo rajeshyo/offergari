@@ -114,6 +114,12 @@ og-ad-banners { margin-top: 2px; }
 
 .offer { background: var(--og-surface); border: 1px solid var(--og-border); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .offer-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; gap: 8px; .muted { font-size: 12px; font-weight: 500; } }
+.market-fare, .promo-price { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.market-fare > div, .promo-price > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.market-fare small, .promo-price small { color: var(--og-muted); }
+.market-fare b, .promo-price b { color: var(--og-yellow); }
+.promo-price { border-top: 1px solid var(--og-border); padding-top: 9px; }
+.promo-price s { color: var(--og-muted); }
 .offer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .step {
   width: 72px; height: 56px; border-radius: 14px; background: var(--og-bg); border: 2px solid var(--og-yellow); color: var(--og-yellow);

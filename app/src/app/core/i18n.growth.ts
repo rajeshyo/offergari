@@ -40,6 +40,8 @@ export const GROWTH: Record<string, { en: string; bn: string }> = {
   'rate.outPerKm': { en: 'Outstation per km', bn: 'আউটস্টেশন প্রতি কিমি' },
   'rate.night': { en: 'Night allowance (11 PM – 5 AM)', bn: 'রাতের ভাতা (রাত ১১টা – ভোর ৫টা)' },
   'rate.save': { en: 'Save my rates', bn: 'রেট সেভ করুন' },
+  'rate.reset': { en: 'Reset to company rates', bn: 'কোম্পানির রেটে রিসেট করুন' },
+  'rate.resetDone': { en: 'Rates reset to company recommendations', bn: 'কোম্পানির প্রস্তাবিত রেটে রিসেট হয়েছে' },
   'rate.saved': { en: 'Your rate card is saved', bn: 'রেট কার্ড সেভ হয়েছে' },
   'rate.default': { en: 'These are the OfferGari default rates. Change them any time.', bn: 'এগুলো OfferGari-র ডিফল্ট রেট। যখন খুশি বদলান।' },
   'rate.chip': { en: 'My rate', bn: 'আমার রেট' },

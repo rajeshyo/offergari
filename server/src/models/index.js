@@ -14,5 +14,6 @@ module.exports = {
   AdBanner: require('./AdBanner'),
   CouponUse: require('./CouponUse'),
   Coupon: require('./Coupon'),
+  ScratchCard: require('./ScratchCard'),
   SupportTicket: require('./SupportTicket'),
 };

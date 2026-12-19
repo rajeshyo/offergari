@@ -108,11 +108,22 @@ async function update(driver, body = {}) {
   return profileOf(driver);
 }
 
-/**
- * Fare this driver would charge for the ride with the active profile, capped at offer + myRateMaxAbove.
- * Null when it is not above the rider's offer (then the driver just accepts).
- */
-async function counterFor(driver, ride) {
+/** Reset all profiles to the latest company rate-card presets. */
+async function reset(driver) {
+  const limits = await limitsFor(driver.vehicleType);
+  driver.myRate = {
+    mode: 'SAVER',
+    saver: { ...limits.city.preset },
+    peak: { ...limits.city.preset },
+    outPerKm: limits.outstation?.preset.perKm ?? null,
+    outNight: limits.outstation?.preset.night ?? null,
+  };
+  await driver.save();
+  return profileOf(driver);
+}
+
+/** Fare this driver would charge for a ride with the active rate profile. */
+async function fareFor(driver, ride) {
   if (!driver?.vehicleType || !ride) return null;
   const p = await profileOf(driver);
   let fare;
@@ -133,9 +144,19 @@ async function counterFor(driver, ride) {
     const surge = ride.isNightSurge ? pricing.NIGHT_SURGE_MULTIPLIER || 1.2 : 1;
     fare = roundTo5(Math.max(p.limits.city.min, r.base + r.perKm * (ride.distanceKm || 0)) * surge);
   }
+  return fare;
+}
+
+/**
+ * Fare this driver would charge for the ride with the active profile, capped at offer + myRateMaxAbove.
+ * Null when it is not above the rider's offer (then the driver just accepts).
+ */
+async function counterFor(driver, ride) {
+  const fare = await fareFor(driver, ride);
+  if (fare == null) return null;
   const offer = ride.offeredFare;
   const capped = Math.min(fare, offer + config.myRateMaxAbove);
   return capped > offer ? capped : null;
 }
 
-module.exports = { limitsFor, profileOf, update, counterFor };
+module.exports = { limitsFor, profileOf, update, reset, fareFor, counterFor };

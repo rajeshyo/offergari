@@ -118,8 +118,11 @@ test('full bidding -> PIN -> complete flow, plus late-cancel penalty', async (t)
 
   // --- fare estimate & bid floor ---
   const est = await api('GET', `/api/fares/estimate?pickupId=${axis._id}&dropId=${eco._id}`, null, rider.body.token);
+  assert.strictEqual(est.status, 200, JSON.stringify(est.body));
   const bike = est.body.estimates.find((e) => e.vehicleType === 'BIKE');
   assert.ok(bike.recommendedFare >= 25);
+  assert.strictEqual(bike.promo.code, 'WELCOME20', 'new riders receive the welcome promo in their estimate');
+  assert.ok(bike.promo.standardMeterFare >= bike.promo.memberPromoFare);
   r = await emit(rs, 'rider_create_bid', {
     pickupLandmarkId: axis._id,
     dropLandmarkId: eco._id,

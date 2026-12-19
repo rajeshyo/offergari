@@ -7,7 +7,7 @@ const { Readable } = require('stream');
 const { AppRelease, User } = require('../models');
 const { HttpError } = require('../utils/errors');
 const { getIO } = require('../sockets/io');
-const { sendPush } = require('./notify');
+const { sendPush, subscribeAppUpdateTokens, sendAppUpdateTopic } = require('./notify');
 
 const KEEP = 3; // older APKs are deleted to save database space
 
@@ -78,13 +78,24 @@ async function remove(id) {
 async function announce(rel) {
   const payload = publicView(rel);
   getIO()?.emit('app_update', payload);
-  const users = await User.find({ fcmToken: { $nin: [null, ''] }, isBlocked: { $ne: true } }).select('fcmToken').limit(5000);
-  for (const u of users) {
-    await sendPush(u, {
-      title: 'OfferGari update available • নতুন আপডেট',
-      body: `Version ${rel.versionName} is ready. Please update your app for better performance.`,
-      data: { type: 'APP_UPDATE', versionCode: String(rel.versionCode) },
-    });
+  const users = await User.find({ fcmToken: { $nin: [null, ''] }, isBlocked: { $ne: true } })
+    .select('fcmToken')
+    .lean();
+  const tokens = [...new Set(users.map((u) => u.fcmToken).filter(Boolean))];
+  const message = {
+    title: 'OfferGari update available • নতুন আপডেট',
+    body: `Version ${rel.versionName} is ready. Please update your app for better performance.`,
+    data: { type: 'APP_UPDATE', versionCode: String(rel.versionCode) },
+    tag: `app-update-${rel.versionCode}`,
+  };
+  if (tokens.length && await subscribeAppUpdateTokens(tokens) && await sendAppUpdateTopic(message)) {
+    console.info(`[app-release] update ${rel.versionCode} sent to topic (${tokens.length} token(s))`);
+    return;
+  }
+  for (let i = 0; i < users.length; i += 100) {
+    const result = await Promise.all(users.slice(i, i + 100).map((u) => sendPush(u, message)));
+    const failures = result.filter((sent) => !sent).length;
+    if (failures) console.warn(`[app-release] direct update fallback failed for ${failures} token(s)`);
   }
 }
 

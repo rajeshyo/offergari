@@ -18,7 +18,7 @@ const DRIVER_FIELDS = 'name vehicleType vehicleNumber rating referralCode role p
 /** GET /api/riders/favorite-driver — the driver whose QR I scanned (gets my requests first). */
 router.get('/favorite-driver', async (req, res) => {
   const d = req.user.favoriteDriverId ? await User.findById(req.user.favoriteDriverId).select(DRIVER_FIELDS) : null;
-  res.json({ driver: d && !d.isBlocked ? favCard(d) : null, firstSec: config.favoriteFirstSec });
+  res.json({ driver: d && !d.isBlocked ? favCard(d) : null });
 });
 
 /** PUT /api/riders/favorite-driver { code } — scanned a driver's QR / opened their link / typed their code. */
@@ -39,7 +39,7 @@ router.put('/favorite-driver', async (req, res) => {
       bn: ['⭐ নতুন নিয়মিত যাত্রী', `${req.user.name} আপনাকে তাঁর ড্রাইভার হিসেবে রেখেছেন। তাঁর রাইড আগে আপনি দেখবেন।`],
     })
     .catch(() => null);
-  res.json({ driver: favCard(d), firstSec: config.favoriteFirstSec });
+  res.json({ driver: favCard(d) });
 });
 
 /** DELETE /api/riders/favorite-driver */

@@ -1,35 +1,32 @@
 /**
  * Driver matching and ride-alert fan-out.
  *
- * Eligible driver = role DRIVER, verified, not blocked, online, same vehicle
- * type, active subscription pass, not on another active trip, and either
- *   - within DISPATCH_RADIUS_KM (Haversine) of the pickup landmark, or
- *   - for TOTO_SHARING: assigned to a route that serves both pickup & drop
- *     (falls back to the radius search when no route covers the trip).
+ * Eligible drivers are verified, online, available, and inside the current wave radius.
  */
 const config = require('../config');
-const { User, Ride, Route } = require('../models');
+const { User, Ride } = require('../models');
 const { haversineKm, boundingBox, round } = require('../utils/geo');
 const { emitToUser } = require('../sockets/io');
 const { sendPush } = require('./notify');
 const { rideAlertData } = require('./rideAlertPush');
+const promotions = require('./promotions');
 
 const ACTIVE = Ride.ACTIVE_STATUSES;
 
 /**
- * Wave-by-wave search (config.searchWaves): 0.5 km -> 1.2 km (+ Rs 10 pickup fuel bonus) -> 2.5 km -> 3 km.
- * The wave is stored on the ride (ride.wave) and moved on by advanceWave(): by time, or at once when a wave
- * has no driver at all (the rider never waits for an empty circle).
+ * Wave-by-wave search (config.searchWaves): 0.5 km -> 1.2 km (+ Rs 10 pickup fuel bonus) -> 3 km / 5 km at night.
+ * The wave is stored on the ride (ride.wave) and moved on by advanceWave() at its scheduled time.
  */
 const WAVES = config.searchWaves;
 const LAST_WAVE = WAVES.length - 1;
 function searchRadiusKm(ride) {
   const w = WAVES[Math.min(LAST_WAVE, Math.max(0, ride.wave || 0))];
-  return Math.min(w.km, config.dispatchRadiusKm);
+  const start = new Date(ride.dispatchedAt || ride.createdAt || Date.now());
+  const ist = new Date(start.getTime() + 330 * 60000);
+  const minute = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const km = w.nightKm && (minute >= 22 * 60 + 1 || minute <= 4 * 60 + 59) ? w.nightKm : w.km;
+  return km;
 }
-/** Favourite driver's private window is still open. */
-const inFavoriteWindow = (ride, now = Date.now()) =>
-  !!ride.favoriteDriverId && !!ride.favoriteUntil && new Date(ride.favoriteUntil).getTime() > now;
 /** A trip that gets the gold "long trip" alert. */
 const isLongTrip = (ride) => ride.tripType === 'OUTSTATION' || (ride.distanceKm || 0) > config.longTripKm;
 
@@ -47,13 +44,6 @@ function markAlerted(rideId, driverId, at = Date.now()) {
 async function busyDriverIds() {
   const ids = await Ride.distinct('driverId', { status: { $in: ACTIVE }, driverId: { $ne: null } });
   return new Set(ids.map(String));
-}
-
-/** Route ids whose stop list includes both landmarks. */
-async function routesServing(pickupId, dropId) {
-  if (!pickupId || !dropId) return [];
-  const routes = await Route.find({ isActive: true, orderedLandmarks: { $all: [pickupId, dropId] } }).select('_id');
-  return routes.map((r) => r._id);
 }
 
 /** Parcel jobs (booked as BIKE) also go to E-Bike drivers. */
@@ -100,37 +90,93 @@ async function findEligibleDrivers(ride, { radiusKm } = {}) {
     _id: { $nin: ride.declinedByDriverIds || [] },
   };
 
-  let candidates = [];
-  let byRoute = false;
-  let radius = config.dispatchRadiusKm;
-  if (ride.vehicleType === 'TOTO_SHARING') {
-    const routeIds = await routesServing(pickup._id, ride.dropLandmark._id);
-    if (routeIds.length) {
-      byRoute = true;
-      candidates = await User.find({ ...base, assignedRouteId: { $in: routeIds } });
-    }
-  }
-  if (!byRoute) {
-    radius = radiusKm ?? searchRadiusKm(ride);
-    const box = boundingBox(pickup.lat, pickup.lng, radius);
-    candidates = await User.find({
-      ...base,
-      currentLat: { $gte: box.minLat, $lte: box.maxLat },
-      currentLng: { $gte: box.minLng, $lte: box.maxLng },
-    });
-  }
+  const radius = radiusKm ?? searchRadiusKm(ride);
+  const box = boundingBox(pickup.lat, pickup.lng, radius);
+  const candidates = await User.find({
+    ...base,
+    currentLat: { $gte: box.minLat, $lte: box.maxLat },
+    currentLng: { $gte: box.minLng, $lte: box.maxLng },
+  });
 
   const busy = await busyDriverIds();
-  return candidates
+  const available = candidates
     .filter((d) => !busy.has(d._id.toString()))
-    .map((d) => ({
-      driver: d,
-      distanceToPickupKm:
-        d.currentLat != null ? round(haversineKm(d.currentLat, d.currentLng, pickup.lat, pickup.lng), 1) : null,
-    }))
-    .filter((x) => byRoute || (x.distanceToPickupKm != null && x.distanceToPickupKm <= radius))
-    .filter((x) => byRoute || alongTheWay(x.driver, ride, x.distanceToPickupKm))
-    .sort((a, b) => (a.distanceToPickupKm ?? 99) - (b.distanceToPickupKm ?? 99));
+    .map((driver) => {
+      const exactDistance = haversineKm(driver.currentLat, driver.currentLng, pickup.lat, pickup.lng);
+      return { driver, exactDistance, distanceToPickupKm: round(exactDistance, 1) };
+    })
+    .filter((entry) => entry.exactDistance <= radius)
+    .filter((entry) => alongTheWay(entry.driver, ride, entry.distanceToPickupKm));
+  const rates = require('./driverRates');
+  const priced = await Promise.all(available.map(async (entry) => ({
+    ...entry,
+    rateFare: await rates.fareFor(entry.driver, ride),
+  })));
+  return priced.sort((a, b) => a.rateFare - b.rateFare || a.exactDistance - b.exactDistance);
+}
+
+/** Rate ranges for estimates, using the same nearby and available-driver filters as dispatch. */
+async function estimateDriverRates(rideEstimates, radiusKm = 5) {
+  if (!rideEstimates.length) return [];
+  const pickup = rideEstimates[0].pickupLandmark;
+  const radius = Math.min(radiusKm, 5);
+  const box = boundingBox(pickup.lat, pickup.lng, radius);
+  const [busy, candidates] = await Promise.all([
+    busyDriverIds(),
+    User.find({
+      role: 'DRIVER',
+      isVerified: true,
+      isBlocked: false,
+      isOnline: true,
+      passExpiryDate: { $gt: new Date() },
+      vehicleType: { $in: rideEstimates.map((r) => r.vehicleType) },
+      currentLat: { $gte: box.minLat, $lte: box.maxLat },
+      currentLng: { $gte: box.minLng, $lte: box.maxLng },
+    }),
+  ]);
+  const nearby = candidates
+    .filter((driver) => !busy.has(driver._id.toString()))
+    .map((driver) => {
+      const exactDistance = haversineKm(driver.currentLat, driver.currentLng, pickup.lat, pickup.lng);
+      return { driver, exactDistance, distanceToPickupKm: round(exactDistance, 1) };
+    })
+    .filter((entry) => entry.exactDistance <= radius);
+  const rates = require('./driverRates');
+  return Promise.all(rideEstimates.map(async (ride) => {
+    const quotes = await Promise.all(
+      nearby
+        .filter((entry) => entry.driver.vehicleType === ride.vehicleType && alongTheWay(entry.driver, ride, entry.distanceToPickupKm))
+        .map((entry) => rates.fareFor(entry.driver, ride))
+    );
+    const ordered = quotes.sort((a, b) => a - b);
+    const middle = Math.floor(ordered.length / 2);
+    const median = ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+    return {
+      vehicleType: ride.vehicleType,
+      count: quotes.length,
+      ...(quotes.length
+        ? {
+            min: ordered[0],
+            max: ordered[ordered.length - 1],
+            recommended: Math.round(median / 5) * 5,
+          }
+        : {}),
+    };
+  }));
+}
+
+async function marketRateSummary(ride, radiusKm = 5) {
+  const entries = await findEligibleDrivers(ride, { radiusKm });
+  if (!entries.length) return null;
+  const ordered = entries.map((entry) => entry.rateFare).sort((a, b) => a - b);
+  const middle = Math.floor(ordered.length / 2);
+  const median = ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+  return {
+    min: ordered[0],
+    max: ordered[ordered.length - 1],
+    count: ordered.length,
+    recommended: Math.round(median / 5) * 5,
+  };
 }
 
 /** Card shown on the driver's incoming-ride alert. */
@@ -180,23 +226,17 @@ async function alertDriver(driver, ride, rider, distanceToPickupKm, extra = null
  * @returns number of newly alerted drivers
  */
 /**
- * Move the ride to the right wave: by time since the search started (after the favourite driver's window),
- * and past any wave that has no driver at all. Entering the fuel-bonus wave adds the bonus to the offer once.
+ * Move to the next wave only when its scheduled start time arrives.
+ * Entering the fuel-bonus wave adds the bonus to the offer once.
  * Returns true when the wave changed.
  */
 async function advanceWave(ride, rider) {
-  if (ride.status !== 'BIDDING' || ride.vehicleType === 'TOTO_SHARING' && (await routesServing(ride.pickupLandmark?._id, ride.dropLandmark?._id)).length) return false;
+  if (ride.status !== 'BIDDING') return false;
   const now = Date.now();
-  if (inFavoriteWindow(ride, now)) return false;
-  const start = Math.max(
-    new Date(ride.dispatchedAt || ride.createdAt || now).getTime(),
-    ride.favoriteUntil ? new Date(ride.favoriteUntil).getTime() : 0
-  );
+  const start = new Date(ride.dispatchedAt || ride.createdAt || now).getTime();
   const elapsed = (now - start) / 1000;
   let target = ride.wave || 0;
   while (target < LAST_WAVE && elapsed >= WAVES[target + 1].fromSec) target++;
-  // Skip empty waves straight away.
-  while (target < LAST_WAVE && !(await findEligibleDrivers(ride, { radiusKm: Math.min(WAVES[target].km, config.dispatchRadiusKm) })).length) target++;
   if (target === (ride.wave || 0)) return false;
 
   let bonus = 0;
@@ -205,12 +245,18 @@ async function advanceWave(ride, rider) {
   if (bonus) {
     update.$set.fuelBonus = bonus;
     update.$inc = { offeredFare: bonus };
+    if (ride.promoPercent) {
+      update.$set.memberPromoFare = ride.offeredFare + bonus;
+      update.$set.standardMeterFare = promotions.standardMeterFare(ride.offeredFare + bonus, ride.promoPercent);
+    }
   }
   const saved = await Ride.findOneAndUpdate({ _id: ride._id, status: 'BIDDING', wave: ride.wave || 0 }, update, { new: true });
   if (!saved) return false;
   ride.wave = saved.wave;
   ride.fuelBonus = saved.fuelBonus;
   ride.offeredFare = saved.offeredFare;
+  ride.memberPromoFare = saved.memberPromoFare;
+  ride.standardMeterFare = saved.standardMeterFare;
   const info = {
     rideId: ride._id.toString(),
     wave: saved.wave,
@@ -229,10 +275,7 @@ async function advanceWave(ride, rider) {
 
 async function dispatchRide(ride, rider) {
   await advanceWave(ride, rider);
-  const favWindow = inFavoriteWindow(ride);
-  // Favourite driver's private window: only that driver sees it (anywhere in the full search radius).
-  let eligible = await findEligibleDrivers(ride, favWindow ? { radiusKm: config.dispatchRadiusKm } : {});
-  if (favWindow) eligible = eligible.filter((e) => e.driver._id.equals(ride.favoriteDriverId));
+  let eligible = await findEligibleDrivers(ride);
   const already = new Set((ride.notifiedDriverIds || []).map(String));
   const fresh = eligible.filter((e) => !already.has(e.driver._id.toString()));
   const fav = (d) => (ride.favoriteDriverId && d._id.equals(ride.favoriteDriverId) ? { favorite: true } : null);
@@ -288,4 +331,4 @@ async function openRidesForDriver(driver) {
   return out.sort((a, b) => vip(b) - vip(a));
 }
 
-module.exports = { searchRadiusKm, advanceWave, isLongTrip, inFavoriteWindow, markAlerted, alongTheWay, findEligibleDrivers, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };
+module.exports = { searchRadiusKm, advanceWave, isLongTrip, markAlerted, alongTheWay, findEligibleDrivers, estimateDriverRates, marketRateSummary, dispatchRide, alertDriver, alertPayload, openRidesForDriver, busyDriverIds };
