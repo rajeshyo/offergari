@@ -70,6 +70,7 @@ import { LogoComponent } from '../../../shared/logo.component';
 import { SharingInfoComponent } from '../../../shared/sharing-info.component';
 import { AddPlaceComponent } from '../../../shared/add-place.component';
 import { VehicleIconComponent } from '../../../shared/vehicle-icon.component';
+import { ScratchCardComponent } from '../../../shared/scratch-card.component';
 
 interface Penalty {
   amount: number;
@@ -346,11 +347,27 @@ export class RiderHomePage {
     if ((await a.onDidDismiss()).role !== 'confirm') return;
     try {
       await this.api.post(`/api/rides/${r._id}/cancel`, { reason: 'rider cancelled scheduled ride' });
+      await this.showScratchCard(r._id);
       await this.ui.toast(this.i18n.t('sched.cancelled'), 'success');
     } catch (e) {
       await this.ui.error(e);
     }
     await this.loadScheduled();
+  }
+
+  private async showScratchCard(rideId: string) {
+    try {
+      const modal = await this.modal.create({
+        component: ScratchCardComponent,
+        componentProps: { rideId },
+        backdropDismiss: false,
+        cssClass: 'scratch-card-modal',
+      });
+      await modal.present();
+      await modal.onDidDismiss();
+    } catch (e) {
+      await this.ui.error(e);
+    }
   }
 
   async addPlace() {
@@ -743,16 +760,6 @@ export class RiderHomePage {
   payPenalty() {
     const p = this.penalty();
     if (p?.upiLink) void payWithUpi(p.upiLink);
-  }
-
-  async claimPenaltyPaid() {
-    try {
-      await this.api.post('/api/riders/penalty/claim-paid');
-      await this.ui.toast(this.i18n.t('penalty.claimed'), 'success');
-      await this.loadPenalty();
-    } catch (e) {
-      await this.ui.error(e);
-    }
   }
 
   async menu() {

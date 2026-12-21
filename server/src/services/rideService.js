@@ -732,6 +732,14 @@ async function cancelRide(actor, { rideId, reason = '', noShow = false }) {
   );
   if (!cancelled) throw new HttpError(409, 'Ride status changed, please refresh');
 
+  if (actor.role === 'RIDER') {
+    try {
+      await promotions.issueScratchCard(cancelled);
+    } catch (err) {
+      console.error('[promotions] scratch card creation failed:', err?.message);
+    }
+  }
+
   // A free late-cancel earned by referring friends is used up instead of the fee.
   let waiverUsed = false;
   if (penalty && !isNoShow) {

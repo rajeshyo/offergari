@@ -223,6 +223,51 @@ test('rider referral: waiver every 2 friends skips the late-cancel fee; VIP ever
   assert.ok(!u.pendingPenalty);
 });
 
+test('rider-cancelled rides issue a scratch card that expires 24 hours after reveal', async () => {
+  const rider = await register('RIDER');
+  const { Ride, ScratchCard } = Models;
+  const landmark = { name: 'A', lat: 22.5, lng: 88.4 };
+  const ride = await Ride.create({
+    riderId: rider.body.user._id,
+    vehicleType: 'BIKE',
+    pickupLandmark: landmark,
+    dropLandmark: { ...landmark, name: 'B' },
+    offeredFare: 50,
+    distanceKm: 2,
+    status: 'BIDDING',
+  });
+
+  await require('../src/services/rideService').cancelRide(
+    await Models.User.findById(rider.body.user._id),
+    { rideId: ride._id }
+  );
+
+  const card = await ScratchCard.findOne({ rideId: ride._id });
+  assert.ok(card, 'rider cancellation creates a scratch card');
+  let response = await api('GET', `/api/rides/${ride._id}/scratch-card`, null, rider.body.token);
+  assert.strictEqual(response.status, 200, JSON.stringify(response.body));
+  response = await api('POST', `/api/rides/${ride._id}/scratch-card/reveal`, {}, rider.body.token);
+  assert.strictEqual(response.status, 200, JSON.stringify(response.body));
+  const expiresIn = new Date(response.body.scratchCard.expiresAt).getTime() - Date.now();
+  assert.ok(expiresIn > 23 * 60 * 60 * 1000 && expiresIn <= 24 * 60 * 60 * 1000, `expected 24-hour expiry, got ${expiresIn} ms`);
+
+  const promotions = require('../src/services/promotions');
+  const available = await promotions.availableForRider(rider.body.user._id, 0, 2);
+  assert.strictEqual(available.code, response.body.scratchCard.code, 'scratch reward takes priority over the welcome promo');
+
+  const nextRide = await Ride.create({
+    riderId: rider.body.user._id,
+    vehicleType: 'BIKE',
+    pickupLandmark: landmark,
+    dropLandmark: { ...landmark, name: 'C' },
+    offeredFare: 50,
+    distanceKm: 2,
+  });
+  await promotions.attachToRide(rider.body.user._id, 0, nextRide);
+  assert.strictEqual(nextRide.promoCode, response.body.scratchCard.code);
+  assert.strictEqual((await ScratchCard.findOne({ rideId: ride._id })).status, 'USED');
+});
+
 test('web push: public key, subscribe, one browser belongs to one account, bad subscription rejected', async () => {
   const key = await api('GET', '/api/push/web-key');
   assert.match(key.body.publicKey, /^[A-Za-z0-9_-]{80,}$/);

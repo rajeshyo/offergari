@@ -89,7 +89,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
     bn: 'আপনি দেরিতে বাতিল করেছেন। ড্রাইভার {driver}-কে UPI-তে সরাসরি ₹{amount} দিন। ড্রাইভার নিশ্চিত করলেই বুকিং চালু হবে।',
   },
   'penalty.pay': { en: 'Pay ₹{amount} via UPI', bn: 'UPI-তে ₹{amount} দিন' },
-  'penalty.iPaid': { en: "I've paid", bn: 'আমি দিয়েছি' },
   'penalty.claimed': { en: 'Driver has been asked to confirm', bn: 'ড্রাইভারকে নিশ্চিত করতে বলা হয়েছে' },
   'penalty.waiting': { en: 'Waiting for the driver to confirm payment', bn: 'ড্রাইভারের নিশ্চিতকরণের অপেক্ষা' },
   'penalty.applied': {
@@ -131,9 +130,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   'active.locked': { en: 'Locked fare', bn: 'নির্ধারিত ভাড়া' },
   'active.call': { en: 'Call', bn: 'কল' },
   'active.waHello': { en: 'Hi, I am your OfferGari rider.', bn: 'নমস্কার, আমি আপনার OfferGari যাত্রী।' },
-  'active.complete': { en: 'Complete Ride', bn: 'রাইড শেষ করুন' },
-  'active.completeTitle': { en: 'Reached your destination?', bn: 'গন্তব্যে পৌঁছেছেন?' },
-  'active.completeMsg': { en: 'Mark this ride as completed and pay the driver.', bn: 'রাইড শেষ করে ড্রাইভারকে ভাড়া দিন।' },
   'active.cancel': { en: 'Cancel ride', bn: 'রাইড বাতিল' },
   'active.cancelTitle': { en: 'Cancel this ride?', bn: 'রাইড বাতিল করবেন?' },
   'active.cancelFree': {
@@ -147,7 +143,6 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   'active.cancelYes': { en: 'Cancel ride', bn: 'বাতিল করুন' },
   'active.payDriverUpi': { en: 'Pay your driver by UPI', bn: 'ড্রাইভারকে UPI-তে ভাড়া দিন' },
   'active.payDriverCash': { en: 'Pay your driver (Cash or UPI)', bn: 'ড্রাইভারকে ভাড়া দিন (নগদ বা UPI)' },
-  'active.paidDone': { en: 'I have paid', bn: 'ভাড়া দিয়েছি' },
   'active.rateTitle': { en: 'Rate {name}', bn: '{name}-কে রেটিং দিন' },
   'active.thanks': { en: 'Thanks for riding with OfferGari!', bn: 'OfferGari-তে যাত্রার জন্য ধন্যবাদ!' },
   'active.driverCancelledTitle': { en: 'Driver cancelled', bn: 'ড্রাইভার বাতিল করেছেন' },

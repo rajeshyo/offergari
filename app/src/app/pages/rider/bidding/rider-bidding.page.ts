@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AlertController, IonButton, IonContent, IonHeader, IonIcon, IonSpinner, IonToolbar } from '@ionic/angular/standalone';
+import { AlertController, IonButton, IonContent, IonHeader, IonIcon, IonSpinner, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { closeOutline, flashOutline, star } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
@@ -15,6 +15,7 @@ import { UiService } from '../../../core/ui.service';
 import { initials } from '../../../core/util';
 import { vehicleMeta } from '../../../core/vehicles';
 import { CountdownBarComponent } from '../../../shared/countdown-bar.component';
+import { ScratchCardComponent } from '../../../shared/scratch-card.component';
 
 @Component({
   selector: 'app-rider-bidding',
@@ -30,6 +31,7 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
   private socket = inject(SocketService);
   private ui = inject(UiService);
   private alerts = inject(AlertController);
+  private modal = inject(ModalController);
   private sound = inject(AlertSoundService);
   config = inject(ConfigService);
   i18n = inject(I18nService);
@@ -173,10 +175,26 @@ export class RiderBiddingPage implements OnInit, OnDestroy {
     if (!ok) return;
     try {
       this.leaving = true;
-      await this.socket.emit('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled search' });
+      const { ride } = await this.socket.emit<{ ride: Ride }>('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled search' });
+      await this.showScratchCard(ride);
       await this.router.navigateByUrl('/rider', { replaceUrl: true });
     } catch (e) {
       this.leaving = false;
+      await this.ui.error(e);
+    }
+  }
+
+  private async showScratchCard(ride: Ride) {
+    try {
+      const modal = await this.modal.create({
+        component: ScratchCardComponent,
+        componentProps: { rideId: ride._id },
+        backdropDismiss: false,
+        cssClass: 'scratch-card-modal',
+      });
+      await modal.present();
+      await modal.onDidDismiss();
+    } catch (e) {
       await this.ui.error(e);
     }
   }

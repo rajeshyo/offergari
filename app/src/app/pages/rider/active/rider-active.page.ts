@@ -170,20 +170,6 @@ export class RiderActivePage implements OnInit, OnDestroy {
     await alert.present();
   }
 
-  async complete() {
-    const ok = await this.ui.confirm(this.i18n.t('active.completeTitle'), this.i18n.t('active.completeMsg'));
-    if (!ok) return;
-    this.busy.set(true);
-    try {
-      const res = await this.socket.emit<{ ride: Ride }>('complete_ride', { rideId: this.rideId });
-      this.apply(res.ride);
-    } catch (e) {
-      await this.ui.error(e);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
   async cancel() {
     const r = this.ride();
     if (!r) return;
@@ -199,6 +185,7 @@ export class RiderActivePage implements OnInit, OnDestroy {
       const res = await this.socket.emit<{ ride: Ride; penalty: boolean; waiverUsed?: boolean }>('cancel_ride', { rideId: this.rideId, reason: 'Rider cancelled' });
       if (res.waiverUsed) await this.ui.toast(this.i18n.t('refer.waiverUsed'), 'success', 4000);
       if (res.penalty) await this.ui.info(this.i18n.t('penalty.title'), this.i18n.t('penalty.applied', { amount: cfg.lateCancelPenalty }));
+      await this.showScratchCard(res.ride);
       await this.router.navigateByUrl('/rider', { replaceUrl: true });
     } catch (e) {
       this.finished = false;
@@ -219,7 +206,6 @@ export class RiderActivePage implements OnInit, OnDestroy {
         payeeName: r.driver?.name ?? 'Driver',
         amount: r.finalAgreedFare ?? r.offeredFare,
         title: this.i18n.t(r.paymentMode === 'UPI' ? 'active.payDriverUpi' : 'active.payDriverCash'),
-        doneText: this.i18n.t('active.paidDone'),
         mode: 'pay',
         cashFirst: r.paymentMode !== 'UPI',
       },

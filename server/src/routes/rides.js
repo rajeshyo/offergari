@@ -75,16 +75,24 @@ router.get('/open-requests', requireRole('DRIVER'), async (req, res) => {
 
 router.get('/:id/scratch-card', requireRole('RIDER'), async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Ride not found');
-  const ride = await Ride.findOne({ _id: req.params.id, riderId: req.user._id, status: 'COMPLETED' });
-  if (!ride) throw new HttpError(404, 'Completed ride not found');
+  const ride = await Ride.findOne({
+    _id: req.params.id,
+    riderId: req.user._id,
+    $or: [{ status: 'COMPLETED' }, { status: 'CANCELLED', cancelledBy: 'RIDER' }],
+  });
+  if (!ride) throw new HttpError(404, 'Eligible ride not found');
   const card = (await promotions.scratchForRide(req.user._id, ride._id)) || (await promotions.issueScratchCard(ride));
   res.json({ scratchCard: promotions.publicScratchCard(card) });
 });
 
 router.post('/:id/scratch-card/reveal', requireRole('RIDER'), async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Ride not found');
-  const ride = await Ride.findOne({ _id: req.params.id, riderId: req.user._id, status: 'COMPLETED' });
-  if (!ride) throw new HttpError(404, 'Completed ride not found');
+  const ride = await Ride.findOne({
+    _id: req.params.id,
+    riderId: req.user._id,
+    $or: [{ status: 'COMPLETED' }, { status: 'CANCELLED', cancelledBy: 'RIDER' }],
+  });
+  if (!ride) throw new HttpError(404, 'Eligible ride not found');
   let card = await promotions.scratchForRide(req.user._id, ride._id);
   if (!card) card = await promotions.issueScratchCard(ride);
   const result = await promotions.revealScratchCard(req.user._id, ride._id);

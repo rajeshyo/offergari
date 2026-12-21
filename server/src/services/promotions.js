@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const ScratchCard = require('../models/ScratchCard');
 
-const SCRATCH_LIFETIME_MS = 48 * 60 * 60 * 1000;
+const SCRATCH_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const roundTo5 = (amount) => Math.ceil(amount / 5) * 5;
 
 /** Display-only discount anchor; the member fare remains the driver's full agreed fare. */
@@ -15,31 +15,28 @@ function welcomePercent(distanceKm) {
 }
 
 async function availableForRider(riderId, completedTrips, distanceKm) {
-  if (completedTrips < 3) {
-    return { code: 'WELCOME20', percent: welcomePercent(distanceKm), expiresAt: null, cardId: null };
-  }
   const card = await ScratchCard.findOne({
     riderId,
     status: 'REVEALED',
     expiresAt: { $gt: new Date() },
   }).sort({ revealedAt: -1 });
-  return card
-    ? { code: card.code, percent: card.percent, expiresAt: card.expiresAt, cardId: card._id }
+  if (card) return { code: card.code, percent: card.percent, expiresAt: card.expiresAt, cardId: card._id };
+  return completedTrips < 3
+    ? { code: 'WELCOME20', percent: welcomePercent(distanceKm), expiresAt: null, cardId: null }
     : null;
 }
 
 async function attachToRide(riderId, completedTrips, ride) {
-  let promo;
-  if (completedTrips < 3) {
-    promo = { code: 'WELCOME20', percent: welcomePercent(ride.distanceKm), expiresAt: null };
-  } else {
-    const card = await ScratchCard.findOneAndUpdate(
-      { riderId, status: 'REVEALED', expiresAt: { $gt: new Date() } },
-      { $set: { status: 'USED', usedAt: new Date(), usedRideId: ride._id } },
-      { new: true, sort: { revealedAt: -1 } }
-    );
-    if (card) promo = { code: card.code, percent: card.percent, expiresAt: card.expiresAt };
-  }
+  const card = await ScratchCard.findOneAndUpdate(
+    { riderId, status: 'REVEALED', expiresAt: { $gt: new Date() } },
+    { $set: { status: 'USED', usedAt: new Date(), usedRideId: ride._id } },
+    { new: true, sort: { revealedAt: -1 } }
+  );
+  const promo = card
+    ? { code: card.code, percent: card.percent, expiresAt: card.expiresAt }
+    : completedTrips < 3
+      ? { code: 'WELCOME20', percent: welcomePercent(ride.distanceKm), expiresAt: null }
+      : null;
   if (!promo) return null;
 
   Object.assign(ride, {
