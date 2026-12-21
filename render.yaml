@@ -7,6 +7,10 @@ services:
     region: singapore
     plan: free
     rootDir: server
+    buildFilter:
+      paths:
+        - server/**
+        - web/**
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/config
