@@ -73,8 +73,9 @@ function createApp() {
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
-  // Rider / driver web app (prebuilt into /web by `npm run web:publish` in app/). Any other GET path
-  // returns index.html so deep links like /rider or /driver work.
+  // Rider / driver web app (prebuilt into /web by `npm run web:publish` in app/). Keep web/** in
+  // Render's build filter so publishing a bundle triggers a deploy. Any other GET path returns
+  // index.html so deep links like /rider or /driver work.
   const webDir = path.join(__dirname, '..', '..', 'web');
   if (fs.existsSync(path.join(webDir, 'index.html'))) {
     // Build files have a content hash in their name (main-AB12CD34.js), so browsers may keep them
