@@ -12,6 +12,7 @@ const { errorHandler } = require('./utils/errors');
 const ALWAYS_ALLOWED_ORIGINS = [
   'https://offergari.com',
   'https://www.offergari.com',
+  'https://offergari.onrender.com',
   'https://localhost',
   'http://localhost',
   'capacitor://localhost',
@@ -49,7 +50,14 @@ function createApp() {
             'https://tiles.openfreemap.org',
             'https://router.project-osrm.org',
           ],
-          'img-src': ["'self'", 'data:', 'blob:', 'https://tiles.openfreemap.org'],
+          'img-src': [
+            "'self'",
+            'data:',
+            'blob:',
+            'https://offergari.com',
+            'https://www.offergari.com',
+            'https://tiles.openfreemap.org',
+          ],
           // the map draws in a background worker created from a blob: URL
           'worker-src': ["'self'", 'blob:'],
           'child-src': ["'self'", 'blob:'],
