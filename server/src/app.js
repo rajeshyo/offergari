@@ -40,7 +40,15 @@ function createApp() {
         directives: {
           // tiles.openfreemap.org: the free OpenStreetMap map (style, tiles, fonts, icons) in the web app
           // router.project-osrm.org: free road route used to draw the pickup -> drop line on the map
-          'connect-src': ["'self'", 'ws:', 'wss:', 'https://tiles.openfreemap.org', 'https://router.project-osrm.org'],
+          'connect-src': [
+            "'self'",
+            'ws:',
+            'wss:',
+            'https://offergari.com',
+            'https://www.offergari.com',
+            'https://tiles.openfreemap.org',
+            'https://router.project-osrm.org',
+          ],
           'img-src': ["'self'", 'data:', 'blob:', 'https://tiles.openfreemap.org'],
           // the map draws in a background worker created from a blob: URL
           'worker-src': ["'self'", 'blob:'],
