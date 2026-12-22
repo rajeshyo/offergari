@@ -8,7 +8,7 @@
 const webpush = require('web-push');
 const { Setting, User } = require('../models');
 
-const SUBJECT = 'https://offergari.onrender.com';
+const SUBJECT = 'https://offergari.com';
 const MAX_SUBS = 5; // devices / browsers per user
 let keysPromise = null;
 

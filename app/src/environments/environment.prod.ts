@@ -1,5 +1,5 @@
-/** Release builds (Netlify website + Play/APK): the live API on Render. */
+/** Production API and website. */
 export const environment = {
   production: true,
-  apiUrl: 'https://offergari.onrender.com',
+  apiUrl: 'https://offergari.com',
 };

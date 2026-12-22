@@ -60,8 +60,8 @@ export const REWARDS: Record<string, { en: string; bn: string }> = {
   'refer.docsOk': { en: 'Documents approved', bn: 'ডকুমেন্ট অনুমোদিত' },
   'refer.trips': { en: 'Trips {n}/{need}', bn: 'ট্রিপ {n}/{need}' },
   'refer.shareText': {
-    en: 'Join OfferGari, Kolkata’s ride app where you name your fare. Use my referral code {code} when you sign up: https://offergari.onrender.com',
-    bn: 'OfferGari-তে যোগ দিন, কলকাতার রাইড অ্যাপ যেখানে ভাড়া আপনি ঠিক করেন। সাইন আপের সময় আমার রেফারেল কোড {code} দিন: https://offergari.onrender.com',
+    en: 'Join OfferGari, Kolkata’s ride app where you name your fare. Use my referral code {code} when you sign up: https://offergari.com',
+    bn: 'OfferGari-তে যোগ দিন, কলকাতার রাইড অ্যাপ যেখানে ভাড়া আপনি ঠিক করেন। সাইন আপের সময় আমার রেফারেল কোড {code} দিন: https://offergari.com',
   },
   'refer.coupons': { en: 'Partner coupons', bn: 'পার্টনার কুপন' },
   'refer.couponsHint': { en: 'Show the code at the shop to get the offer.', bn: 'অফার পেতে দোকানে কোডটি দেখান।' },

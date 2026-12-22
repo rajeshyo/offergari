@@ -34,7 +34,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const base = self.registration.scope; // e.g. https://offergari.onrender.com/
+  const base = self.registration.scope; // e.g. https://offergari.com/
   const path = (event.notification.data && event.notification.data.url) || '';
   const target = new URL(path.replace(/^\//, ''), base).href;
   event.waitUntil(

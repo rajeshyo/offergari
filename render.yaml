@@ -22,7 +22,9 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        sync: false # e.g. https://offergari.netlify.app
+        sync: false # Additional origins; the production site and native app origins are allowed in code.
+      - key: PUBLIC_URL
+        value: https://offergari.com
       - key: COMPANY_UPI_ID
         sync: false
       - key: COMPANY_UPI_NAME

@@ -24,7 +24,7 @@ module.exports = {
   // A trip this long (or any outstation trip) is a gold "long trip" alert for drivers.
   longTripKm: 8,
   // Public website (driver QR / booking links)
-  publicUrl: (process.env.PUBLIC_URL || 'https://offergari.onrender.com').replace(/\/+$/, ''),
+  publicUrl: (process.env.PUBLIC_URL || 'https://offergari.com').replace(/\/+$/, ''),
   // "Counter with my rate" may ask at most this much above the rider's offer.
   myRateMaxAbove: 100,
   // A driver's counter offer waits up to 1 min for the rider.

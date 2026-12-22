@@ -15,7 +15,7 @@ jobs:
       - name: Ping /health
         run: |
           for i in 1 2 3; do
-            if curl -fsS --max-time 70 https://offergari.onrender.com/health; then echo; exit 0; fi
+            if curl -fsS --max-time 70 https://offergari.com/health; then echo; exit 0; fi
             echo "attempt $i failed, retrying"; sleep 10
           done
           echo "::warning::server did not answer"

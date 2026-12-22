@@ -1,6 +1,6 @@
 /**
  * Builds the production web app and copies it to ../web, which the API server serves at
- * https://offergari.onrender.com/ (commit + push ../web, Render redeploys).
+ * https://offergari.com/ (commit + push ../web, Render redeploys).
  */
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');

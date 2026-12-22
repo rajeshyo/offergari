@@ -8,12 +8,19 @@ const morgan = require('morgan');
 const config = require('./config');
 const { errorHandler } = require('./utils/errors');
 
-/** Native Capacitor WebView origins are always allowed alongside CORS_ORIGINS. */
-const NATIVE_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost'];
+/** Production website and native Capacitor origins are always allowed alongside CORS_ORIGINS. */
+const ALWAYS_ALLOWED_ORIGINS = [
+  'https://offergari.com',
+  'https://www.offergari.com',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+];
 
 function corsOrigin(origin, cb) {
   if (!origin) return cb(null, true); // curl, server-to-server, same-origin
-  if (NATIVE_ORIGINS.includes(origin) || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
+  if (ALWAYS_ALLOWED_ORIGINS.includes(origin) || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
     return cb(null, true);
   }
   // Local dev (ng serve on any port) and the Netlify website (incl. deploy previews). The API uses
