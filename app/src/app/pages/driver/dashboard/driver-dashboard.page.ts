@@ -6,7 +6,10 @@ import { MapPickerComponent } from '../../../shared/map-picker.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { App } from '@capacitor/app';
+import type { PluginListenerHandle } from '@capacitor/core';
 import {
+  AlertController,
   ActionSheetController,
   IonButton,
   IonContent,
@@ -45,6 +48,7 @@ import {
 } from 'ionicons/icons';
 import { Subscription } from 'rxjs';
 import { AppUpdateService } from '../../../core/app-update.service';
+import { FloatingBubbleService } from '../../../core/floating-bubble.service';
 import { DualModeService } from '../../../core/dual-mode.service';
 import { ApiService } from '../../../core/api.service';
 import { AuthService } from '../../../core/auth.service';
@@ -93,6 +97,8 @@ interface Dashboard {
   vehicleChange: VehicleChangeRequest | null;
 }
 
+const FLOATING_BUBBLE_PROMPTED_KEY = 'og_floating_bubble_prompted';
+
 @Component({
   selector: 'app-driver-dashboard',
   standalone: true,
@@ -128,6 +134,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   private router = inject(Router);
   private socket = inject(SocketService);
   private actions = inject(ActionSheetController);
+  private alertCtrl = inject(AlertController);
   private modalCtrl = inject(ModalController);
   private ui = inject(UiService);
   private auth = inject(AuthService);
@@ -137,18 +144,24 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   session = inject(SessionStore);
   i18n = inject(I18nService);
   readonly appUpdate = inject(AppUpdateService);
+  private floatingBubble = inject(FloatingBubbleService);
   private dual = inject(DualModeService);
 
   readonly vehicleMeta = vehicleMeta;
+  readonly floatingBubbleAvailable = this.floatingBubble.isSupported;
 
   data = signal<Dashboard | null>(null);
   routes = signal<TotoRoute[]>([]);
   toggling = signal(false);
+  floatingBubblePermission = signal<boolean | null>(null);
 
   user = computed(() => this.data()?.user ?? this.session.user());
   isToto = computed(() => this.user()?.vehicleType === 'TOTO_SHARING');
 
   private subs = new Subscription();
+  private floatingBubblePageActive = false;
+  private floatingBubbleListener?: PluginListenerHandle;
+  private floatingBubbleLifecycle = 0;
 
   constructor() {
     addIcons({ helpBuoyOutline, downloadOutline, giftOutline, swapHorizontalOutline, briefcaseOutline, menuOutline, logOutOutline, walletOutline, cashOutline, star, timeOutline, navigateOutline, personCircleOutline, locationOutline, documentTextOutline, shieldCheckmarkOutline });
@@ -196,10 +209,12 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.leaveFloatingBubbleMode();
     this.subs.unsubscribe();
   }
 
   async ionViewWillEnter() {
+    await this.enterFloatingBubbleMode();
     this.alerts.setOnTrip(false);
     // Resume an active trip.
     try {
@@ -215,6 +230,99 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
     await this.load();
     if (this.isToto() && !this.routes().length) void this.loadRoutes();
     void this.alerts.fetchOpen();
+  }
+
+  ionViewWillLeave() {
+    this.leaveFloatingBubbleMode();
+  }
+
+  private async enterFloatingBubbleMode() {
+    if (!this.floatingBubbleAvailable) return;
+    const lifecycle = ++this.floatingBubbleLifecycle;
+    this.floatingBubblePageActive = true;
+    await this.refreshFloatingBubblePermission();
+    if (!this.floatingBubblePageActive || lifecycle !== this.floatingBubbleLifecycle) return;
+    try {
+      const listener = await App.addListener('appStateChange', ({ isActive }) => {
+        if (!this.floatingBubblePageActive) return;
+        if (isActive) {
+          void this.hideFloatingBubble();
+          void this.refreshFloatingBubblePermission();
+        } else if (this.presence.online() && this.floatingBubblePermission()) {
+          void this.showFloatingBubble();
+        } else {
+          void this.hideFloatingBubble();
+        }
+      });
+      if (!this.floatingBubblePageActive || lifecycle !== this.floatingBubbleLifecycle) {
+        await listener.remove();
+        return;
+      }
+      this.floatingBubbleListener = listener;
+    } catch (e) {
+      console.warn('[floating-bubble] unable to listen for app state changes', e);
+      await this.ui.error(e);
+    }
+    if (!this.presence.online()) void this.hideFloatingBubble();
+  }
+
+  private leaveFloatingBubbleMode() {
+    this.floatingBubblePageActive = false;
+    this.floatingBubbleLifecycle += 1;
+    const listener = this.floatingBubbleListener;
+    this.floatingBubbleListener = undefined;
+    if (listener) void listener.remove();
+    void this.hideFloatingBubble();
+  }
+
+  private async refreshFloatingBubblePermission(): Promise<boolean> {
+    try {
+      const granted = await this.floatingBubble.checkPermission();
+      this.floatingBubblePermission.set(granted);
+      return granted;
+    } catch (e) {
+      console.warn('[floating-bubble] unable to check overlay permission', e);
+      this.floatingBubblePermission.set(false);
+      return false;
+    }
+  }
+
+  private async showFloatingBubble() {
+    try {
+      await this.floatingBubble.showBubble();
+    } catch (e) {
+      console.warn('[floating-bubble] unable to show bubble', e);
+    }
+  }
+
+  private async hideFloatingBubble() {
+    try {
+      await this.floatingBubble.hideBubble();
+    } catch (e) {
+      console.warn('[floating-bubble] unable to hide bubble', e);
+    }
+  }
+
+  async enableFloatingBubble() {
+    try {
+      await this.floatingBubble.requestPermission();
+    } catch (e) {
+      await this.ui.error(e);
+    }
+  }
+
+  private async showFloatingBubblePrompt(): Promise<'settings' | 'later'> {
+    const alert = await this.alertCtrl.create({
+      header: this.i18n.t('floatingBubble.permissionTitle'),
+      message: this.i18n.t('floatingBubble.permissionMessage'),
+      buttons: [
+        { text: this.i18n.t('floatingBubble.later'), role: 'cancel' },
+        { text: this.i18n.t('floatingBubble.openSettings'), role: 'settings' },
+      ],
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    return role === 'settings' ? 'settings' : 'later';
   }
 
   async load(ev?: CustomEvent) {
@@ -244,6 +352,16 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
     this.toggling.set(true);
     try {
       if (want) {
+        if (this.floatingBubbleAvailable) {
+          const permission = await this.refreshFloatingBubblePermission();
+          if (!permission && localStorage.getItem(FLOATING_BUBBLE_PROMPTED_KEY) !== '1') {
+            localStorage.setItem(FLOATING_BUBBLE_PROMPTED_KEY, '1');
+            if (await this.showFloatingBubblePrompt() === 'settings') {
+              await this.enableFloatingBubble();
+              return;
+            }
+          }
+        }
         if (this.isToto() && !this.user()?.assignedRouteId) throw new Error(this.i18n.t('dash.pickRouteFirst'));
         await this.presence.goOnline();
         await this.ui.toast(this.i18n.t('dash.nowOnline'), 'success');
@@ -251,6 +369,7 @@ export class DriverDashboardPage implements OnInit, OnDestroy {
         else void this.alerts.fetchOpen();
       } else {
         await this.presence.goOffline();
+        await this.hideFloatingBubble();
       }
     } catch (e: any) {
       this.presence.online.set(!want);

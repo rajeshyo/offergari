@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(UpiPayPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(RideAlertPlugin.class);
+        registerPlugin(FloatingBubblePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

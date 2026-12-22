@@ -154,6 +154,18 @@ export const DICT: Record<string, { en: string; bn: string }> = {
   'dash.onlineHint': { en: 'Ride requests within 3 km will ring', bn: '৩ কিমির মধ্যে রাইড এলে বাজবে' },
   'dash.offlineHint': { en: 'Go online to receive rides', bn: 'রাইড পেতে অনলাইন হন' },
   'dash.nowOnline': { en: "You're online. Waiting for rides…", bn: 'আপনি অনলাইন। রাইডের অপেক্ষা…' },
+  'floatingBubble.banner': {
+    en: 'Never miss a ride while using Maps or YouTube! Enable OfferGari Floating Icon.',
+    bn: 'Maps বা YouTube ব্যবহার করার সময়ও কোনো রাইড মিস করবেন না! OfferGari ফ্লোটিং আইকন চালু করুন।',
+  },
+  'floatingBubble.turnOn': { en: 'Turn On', bn: 'চালু করুন' },
+  'floatingBubble.permissionTitle': { en: 'Enable OfferGari Floating Icon', bn: 'OfferGari ফ্লোটিং আইকন চালু করুন' },
+  'floatingBubble.permissionMessage': {
+    en: "Allow 'Display over other apps' so the OfferGari logo floats on your screen when minimized.",
+    bn: 'অ্যাপ মিনিমাইজ করলে OfferGari লোগো স্ক্রিনে ভাসমান রাখতে “অন্য অ্যাপের ওপর দেখান” অনুমতি দিন।',
+  },
+  'floatingBubble.openSettings': { en: 'Open Settings', bn: 'সেটিংস খুলুন' },
+  'floatingBubble.later': { en: 'Later', bn: 'পরে' },
   'dash.notVerified': {
     en: 'Your account is awaiting verification by OfferGari. You can go online once approved.',
     bn: 'আপনার অ্যাকাউন্ট যাচাইয়ের অপেক্ষায়। অনুমোদনের পর অনলাইন হতে পারবেন।',

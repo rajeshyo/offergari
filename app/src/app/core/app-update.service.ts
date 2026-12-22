@@ -26,6 +26,19 @@ const AppUpdate = registerPlugin<AppUpdatePlugin>('AppUpdate');
 const apiBase = () => environment.apiUrl.replace(/\/$/, '');
 export const apkDownloadUrl = () => `${apiBase()}/api/app/download`;
 
+function versionCode(value: unknown): number | null {
+  const code = Number(value);
+  return Number.isSafeInteger(code) && code > 0 ? code : null;
+}
+
+function hasNewerVersion(installed: unknown, latest: unknown): boolean {
+  const installedVersionCode = versionCode(installed);
+  const serverLatestVersionCode = versionCode(latest);
+  return installedVersionCode !== null
+    && serverLatestVersionCode !== null
+    && installedVersionCode < serverLatestVersionCode;
+}
+
 /**
  * Tells Android users when a newer APK is published and installs it in one tap.
  * Checks at start-up, when the app comes back to the foreground and when the server
@@ -41,16 +54,13 @@ export class AppUpdateService {
 
   /** Newest release on the server (null = none uploaded / not loaded yet). Used by the web download button. */
   readonly latest = signal<AppRelease | null>(null);
-  /** versionCode of the APK installed on this phone (0 on the website). */
-  readonly installed = signal(0);
+  /** versionCode from Capacitor for this installed APK; null until it is available. */
+  readonly installed = signal<number | null>(null);
   /** Android app older than the newest upload: the dashboards show the update card until it is installed. */
   readonly updateAvailable = computed(() => {
     const r = this.latest();
-    return this.isAndroidApp && !!r && this.installed() > 0 && r.versionCode > this.installed();
+    return this.isAndroidApp && !!r && hasNewerVersion(this.installed(), r.versionCode);
   });
-  private get installedBuild() {
-    return this.installed();
-  }
   private dismissedCode = 0;
   private showing = false;
   private started = false;
@@ -78,28 +88,36 @@ export class AppUpdateService {
       void this.fetchLatest(); // web: just for the "Download Android app" button
       return;
     }
-    try {
-      this.installed.set(Number((await App.getInfo()).build) || 0);
-    } catch {
-      this.installed.set(0);
-    }
+    await this.refreshInstalledVersion();
     void this.fetchLatest(); // the update card shows straight away; the popup waits for the splash
     App.addListener('resume', () => void this.check());
     this.socket.on<AppRelease>('app_update').subscribe((r) => {
       this.latest.set(r);
-      void this.prompt(r);
+      void this.refreshInstalledVersion().then(() => this.prompt(r));
     });
     // Let the splash finish before the first popup.
     setTimeout(() => void this.check(), 6000);
   }
 
+  private async refreshInstalledVersion() {
+    if (!this.isAndroidApp) return;
+    try {
+      const installedVersionCode = versionCode((await App.getInfo()).build);
+      if (installedVersionCode === null) throw new Error('Installed app build number is invalid');
+      this.installed.set(installedVersionCode);
+    } catch (e) {
+      console.warn('[update] unable to read installed app version', e);
+    }
+  }
+
   async check() {
+    await this.refreshInstalledVersion();
     const r = await this.fetchLatest();
     if (r) await this.prompt(r);
   }
 
   private async prompt(r: AppRelease) {
-    if (!this.isAndroidApp || !r || r.versionCode <= this.installedBuild) return;
+    if (!this.isAndroidApp || !hasNewerVersion(this.installed(), r.versionCode)) return;
     if (this.showing || r.versionCode <= this.dismissedCode) return;
     this.showing = true;
     const t = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
@@ -134,8 +152,9 @@ export class AppUpdateService {
       await openExternal(apkDownloadUrl());
       return;
     }
+    await this.refreshInstalledVersion();
     const r = await this.fetchLatest();
-    if (r && r.versionCode > this.installed()) {
+    if (r && hasNewerVersion(this.installed(), r.versionCode)) {
       await this.install(r);
       return;
     }

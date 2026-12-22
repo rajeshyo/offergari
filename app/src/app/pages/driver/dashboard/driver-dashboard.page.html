@@ -36,6 +36,13 @@
       }
     </div>
 
+    @if (floatingBubbleAvailable && floatingBubblePermission() === false) {
+      <div class="floating-bubble-banner">
+        <span>{{ 'floatingBubble.banner' | t }}</span>
+        <button type="button" (click)="enableFloatingBubble()">{{ 'floatingBubble.turnOn' | t }}</button>
+      </div>
+    }
+
     @if (presence.online() && !isToto()) {
       <button type="button" class="req-btn" (click)="openRequests()" data-test="open-requests">{{ 'req.open' | t: { n: alerts.list().length } }} ›</button>
     }
