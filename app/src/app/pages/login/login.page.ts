@@ -55,6 +55,9 @@ export class LoginPage {
 
   constructor() {
     addIcons({ personOutline, carOutline, eyeOutline, eyeOffOutline });
+    const requestedRole = new URLSearchParams(location.search).get('role');
+    if (requestedRole === 'RIDER' || requestedRole === 'DRIVER') this.role.set(requestedRole);
+
     // Opened from a driver's QR / link (/d/CODE): rider sign-up with the driver's code (driver becomes their favourite).
     const fav = new URLSearchParams(location.search).get('fav');
     if (fav) {

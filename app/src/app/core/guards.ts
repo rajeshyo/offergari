@@ -9,7 +9,7 @@ export const roleGuard =
   () => {
     const s = inject(SessionStore);
     const router = inject(Router);
-    if (!s.isLoggedIn()) return router.parseUrl('/login');
+    if (!s.isLoggedIn()) return router.parseUrl(`/login?role=${role}`);
     if (s.role() !== role) return router.parseUrl(s.role() === 'DRIVER' ? '/driver' : '/rider');
     return true;
   };
